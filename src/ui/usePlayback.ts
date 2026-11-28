@@ -22,7 +22,9 @@ export function usePlayback(sim: SimResult | null, speed: 1 | 2, onDone: () => v
     let elapsed = 0; // コマ単位の経過
     let last = performance.now();
     const step = (now: number) => {
-      elapsed += ((now - last) / TICK_MS) * speedRef.current;
+      // 最初のコマに渡される時刻は、再生を始めた時刻より少し前のことがある。
+      // そのままだと経過がマイナスになってコマ番号が -1 になるので、0 より小さくしない。
+      elapsed += (Math.max(0, now - last) / TICK_MS) * speedRef.current;
       last = now;
       const i = Math.floor(elapsed);
       if (i >= sim.ticks.length) {
