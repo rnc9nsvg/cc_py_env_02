@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PARTS } from '../sim/parts';
 import type { Quiz, UnlockCard } from '../sim/types';
 
@@ -27,6 +27,13 @@ export function PartCard({ card, onClose }: { card: UnlockCard; onClose: () => v
 export function QuizSheet({ quiz, isLast, onNext, onBack }: { quiz: Quiz; isLast: boolean; onNext: () => void; onBack: () => void }) {
   const [picked, setPicked] = useState<number | null>(null);
   const answered = picked !== null;
+  // 答えたら、解説と「次のステージへ」ボタンが画面に入るようにスクロールする
+  const explainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!answered || !explainRef.current) return;
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    explainRef.current.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
+  }, [answered]);
   return (
     <section className="quiz" aria-label="クイズ">
       <h2>{quiz.question}</h2>
@@ -43,7 +50,7 @@ export function QuizSheet({ quiz, isLast, onNext, onBack }: { quiz: Quiz; isLast
         })}
       </ol>
       {answered && (
-        <div className="explain">
+        <div className="explain" ref={explainRef}>
           <p className="verdict">{picked === quiz.answer ? '⭕ 正解' : '❌ ちがうよ。正解は緑のやつ'}</p>
           <p>{quiz.explanation}</p>
           <button className="primary wide" onClick={isLast ? onBack : onNext}>{isLast ? 'ステージ一覧へ' : '次のステージへ'}</button>
