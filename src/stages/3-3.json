@@ -1,0 +1,140 @@
+{
+  "id": "3-3",
+  "chapter": 3,
+  "title": "ちゃんと動くけど、お金がかかりすぎ",
+  "story": "1秒に180件のリクエストを問題なくさばけている。でも月9万5千円もかかっていて、予算は月7万円。ムダな部品を見つけて削ろう。",
+  "hint": "180件をさばくのに、Webサーバーは本当に4台いる？急増がないのに、キューはいる？",
+  "traffic": {
+    "rps": 180,
+    "pattern": "constant",
+    "ticks": 20
+  },
+  "events": [],
+  "availableParts": {
+    "webserver": 4,
+    "loadbalancer": 1,
+    "database": 1,
+    "cache": 1,
+    "queue": 1
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "queue",
+        "type": "queue",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "lb",
+        "type": "loadbalancer",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "web1",
+        "type": "webserver",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "web2",
+        "type": "webserver",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "web3",
+        "type": "webserver",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "web4",
+        "type": "webserver",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "cache",
+        "type": "cache",
+        "x": 1,
+        "y": 4
+      },
+      {
+        "id": "db",
+        "type": "database",
+        "x": 1,
+        "y": 5
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "queue"
+      },
+      {
+        "from": "queue",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "web1"
+      },
+      {
+        "from": "lb",
+        "to": "web2"
+      },
+      {
+        "from": "lb",
+        "to": "web3"
+      },
+      {
+        "from": "lb",
+        "to": "web4"
+      },
+      {
+        "from": "web1",
+        "to": "cache"
+      },
+      {
+        "from": "web2",
+        "to": "cache"
+      },
+      {
+        "from": "web3",
+        "to": "cache"
+      },
+      {
+        "from": "web4",
+        "to": "cache"
+      },
+      {
+        "from": "cache",
+        "to": "db"
+      }
+    ]
+  },
+  "goals": {
+    "successRate": 0.95,
+    "maxMonthlyCost": 70000,
+    "needsData": true
+  },
+  "unlockCard": null,
+  "quiz": {
+    "question": "最初の構成の問題をひとことで言うと？",
+    "choices": [
+      "必要な量に対して部品が多すぎて、使われないぶんにお金を払っていた",
+      "部品が足りなくて、リクエストがあふれていた",
+      "データベースが詰まっていた"
+    ],
+    "answer": 0,
+    "explanation": "動いているからといって、いい構成とは限らない。負荷がずっと低い部品（緑のまま）は削れる候補。ただし削りすぎると、急増や障害に弱くなる。どこまで余裕を持たせるかは、条件と相談して決める。"
+  }
+}

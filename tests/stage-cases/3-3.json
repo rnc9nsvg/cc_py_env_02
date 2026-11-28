@@ -1,0 +1,315 @@
+{
+  "solutions": [
+    {
+      "note": "キューとWeb2台を削る（7万円）",
+      "nodes": [
+        {
+          "id": "user",
+          "type": "user",
+          "x": 1,
+          "y": 0
+        },
+        {
+          "id": "lb",
+          "type": "loadbalancer",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "id": "web1",
+          "type": "webserver",
+          "x": 0,
+          "y": 2
+        },
+        {
+          "id": "web4",
+          "type": "webserver",
+          "x": 3,
+          "y": 2
+        },
+        {
+          "id": "cache",
+          "type": "cache",
+          "x": 1,
+          "y": 4
+        },
+        {
+          "id": "db",
+          "type": "database",
+          "x": 1,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "lb"
+        },
+        {
+          "from": "lb",
+          "to": "web1"
+        },
+        {
+          "from": "lb",
+          "to": "web4"
+        },
+        {
+          "from": "web1",
+          "to": "cache"
+        },
+        {
+          "from": "web4",
+          "to": "cache"
+        },
+        {
+          "from": "cache",
+          "to": "db"
+        }
+      ]
+    },
+    {
+      "note": "LBも外してWeb2台に直接（6万円）",
+      "nodes": [
+        {
+          "id": "user",
+          "type": "user",
+          "x": 1,
+          "y": 0
+        },
+        {
+          "id": "web1",
+          "type": "webserver",
+          "x": 0,
+          "y": 2
+        },
+        {
+          "id": "web4",
+          "type": "webserver",
+          "x": 3,
+          "y": 2
+        },
+        {
+          "id": "cache",
+          "type": "cache",
+          "x": 1,
+          "y": 4
+        },
+        {
+          "id": "db",
+          "type": "database",
+          "x": 1,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "web1"
+        },
+        {
+          "from": "user",
+          "to": "web4"
+        },
+        {
+          "from": "web1",
+          "to": "cache"
+        },
+        {
+          "from": "web4",
+          "to": "cache"
+        },
+        {
+          "from": "cache",
+          "to": "db"
+        }
+      ]
+    }
+  ],
+  "bad": [
+    {
+      "note": "キューだけ削った（まだ予算オーバー）",
+      "nodes": [
+        {
+          "id": "user",
+          "type": "user",
+          "x": 1,
+          "y": 0
+        },
+        {
+          "id": "lb",
+          "type": "loadbalancer",
+          "x": 2,
+          "y": 1
+        },
+        {
+          "id": "web1",
+          "type": "webserver",
+          "x": 0,
+          "y": 2
+        },
+        {
+          "id": "web2",
+          "type": "webserver",
+          "x": 1,
+          "y": 2
+        },
+        {
+          "id": "web3",
+          "type": "webserver",
+          "x": 2,
+          "y": 2
+        },
+        {
+          "id": "web4",
+          "type": "webserver",
+          "x": 3,
+          "y": 2
+        },
+        {
+          "id": "cache",
+          "type": "cache",
+          "x": 1,
+          "y": 4
+        },
+        {
+          "id": "db",
+          "type": "database",
+          "x": 1,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "lb"
+        },
+        {
+          "from": "lb",
+          "to": "web1"
+        },
+        {
+          "from": "lb",
+          "to": "web2"
+        },
+        {
+          "from": "lb",
+          "to": "web3"
+        },
+        {
+          "from": "lb",
+          "to": "web4"
+        },
+        {
+          "from": "web1",
+          "to": "cache"
+        },
+        {
+          "from": "web2",
+          "to": "cache"
+        },
+        {
+          "from": "web3",
+          "to": "cache"
+        },
+        {
+          "from": "web4",
+          "to": "cache"
+        },
+        {
+          "from": "cache",
+          "to": "db"
+        }
+      ]
+    },
+    {
+      "note": "キャッシュまで削った（DBが詰まる）",
+      "nodes": [
+        {
+          "id": "user",
+          "type": "user",
+          "x": 1,
+          "y": 0
+        },
+        {
+          "id": "web1",
+          "type": "webserver",
+          "x": 0,
+          "y": 2
+        },
+        {
+          "id": "web4",
+          "type": "webserver",
+          "x": 3,
+          "y": 2
+        },
+        {
+          "id": "db",
+          "type": "database",
+          "x": 1,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "web1"
+        },
+        {
+          "from": "user",
+          "to": "web4"
+        },
+        {
+          "from": "web1",
+          "to": "db"
+        },
+        {
+          "from": "web4",
+          "to": "db"
+        }
+      ]
+    },
+    {
+      "note": "Webを1台まで削った（さばけない）",
+      "nodes": [
+        {
+          "id": "user",
+          "type": "user",
+          "x": 1,
+          "y": 0
+        },
+        {
+          "id": "web1",
+          "type": "webserver",
+          "x": 0,
+          "y": 2
+        },
+        {
+          "id": "cache",
+          "type": "cache",
+          "x": 1,
+          "y": 4
+        },
+        {
+          "id": "db",
+          "type": "database",
+          "x": 1,
+          "y": 5
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "web1"
+        },
+        {
+          "from": "web1",
+          "to": "cache"
+        },
+        {
+          "from": "cache",
+          "to": "db"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "solutions": [
+    { "note": "LBの後ろにWebを1台足す",
+      "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 2 }, { "id": "web1", "type": "webserver", "x": 1, "y": 4 }, { "id": "web2", "type": "webserver", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }] }
+  ],
+  "bad": [
+    { "note": "Webを足したけどLBにつないでない",
+      "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 2 }, { "id": "web1", "type": "webserver", "x": 1, "y": 4 }, { "id": "web2", "type": "webserver", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }] }
+  ]
+}

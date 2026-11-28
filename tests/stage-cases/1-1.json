@@ -1,0 +1,8 @@
+{
+  "solutions": [
+    { "note": "ユーザー→Webサーバー", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }], "edges": [{ "from": "user", "to": "w1" }] }
+  ],
+  "bad": [
+    { "note": "置いただけでつないでない", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }], "edges": [] }
+  ]
+}

@@ -1,0 +1,75 @@
+// クリア判定。どの条件を満たしていて、どれが足りないかを返す。
+import { PARTS, PLACEABLE_PARTS } from './parts';
+import { countParts } from './board';
+import { simulate } from './simulate';
+import type { Board, SimResult, Stage } from './types';
+
+export interface GoalCheck {
+  key: 'successRate' | 'maxMonthlyCost' | 'successRateAfterFailure' | 'parts';
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface Judgement {
+  cleared: boolean;
+  checks: GoalCheck[];
+  sim: SimResult;
+}
+
+const pct = (v: number) => `${Math.floor(v * 1000) / 10}%`;
+export const yen = (v: number) => `${v.toLocaleString('ja-JP')}円`;
+
+export function partLimitProblems(board: Board, stage: Stage): string[] {
+  const counts = countParts(board);
+  const problems: string[] = [];
+  for (const type of PLACEABLE_PARTS) {
+    const used = counts[type] ?? 0;
+    const limit = stage.availableParts[type] ?? 0;
+    if (used > limit) problems.push(`${PARTS[type].name}は${limit}個まで（今${used}個）`);
+  }
+  return problems;
+}
+
+export function judge(board: Board, stage: Stage): Judgement {
+  const sim = simulate(board, stage);
+  const { goals } = stage;
+  const checks: GoalCheck[] = [];
+
+  checks.push({
+    key: 'successRate',
+    label: `成功率 ${pct(goals.successRate)} 以上`,
+    // 小数の誤差で 0.95 ちょうどが落ちないように少しだけ余裕を持たせる
+    ok: sim.successRate + 1e-9 >= goals.successRate,
+    detail: `今回は ${pct(sim.successRate)}`,
+  });
+
+  if (goals.successRateAfterFailure !== undefined) {
+    const v = sim.successRateAfterFailure ?? 0;
+    checks.push({
+      key: 'successRateAfterFailure',
+      label: `障害が起きたあとも成功率 ${pct(goals.successRateAfterFailure)} 以上`,
+      ok: v + 1e-9 >= goals.successRateAfterFailure,
+      detail: `障害のあとは ${pct(v)}`,
+    });
+  }
+
+  if (goals.maxMonthlyCost !== undefined) {
+    checks.push({
+      key: 'maxMonthlyCost',
+      label: `月額 ${yen(goals.maxMonthlyCost)} 以内`,
+      ok: sim.monthlyCost <= goals.maxMonthlyCost,
+      detail: `今の構成は ${yen(sim.monthlyCost)}`,
+    });
+  }
+
+  const problems = partLimitProblems(board, stage);
+  checks.push({
+    key: 'parts',
+    label: '使える部品の数を守る',
+    ok: problems.length === 0,
+    detail: problems.length === 0 ? 'OK' : problems.join('、'),
+  });
+
+  return { cleared: checks.every((c) => c.ok), checks, sim };
+}

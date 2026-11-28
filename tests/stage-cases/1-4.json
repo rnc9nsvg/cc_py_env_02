@@ -1,0 +1,12 @@
+{
+  "solutions": [
+    { "note": "LB＋Web3台→キャッシュ→DB", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }, { "id": "w3", "type": "webserver", "x": 2, "y": 3 }, { "id": "c", "type": "cache", "x": 1, "y": 4 }, { "id": "db", "type": "database", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }, { "from": "lb", "to": "w3" }, { "from": "w1", "to": "c" }, { "from": "w2", "to": "c" }, { "from": "w3", "to": "c" }, { "from": "c", "to": "db" }] }
+  ],
+  "bad": [
+    { "note": "キャッシュなし（DBが詰まる）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }, { "id": "w3", "type": "webserver", "x": 2, "y": 3 }, { "id": "db", "type": "database", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }, { "from": "lb", "to": "w3" }, { "from": "w1", "to": "db" }, { "from": "w2", "to": "db" }, { "from": "w3", "to": "db" }] },
+    { "note": "キャッシュだけでDBなし（2割が行き止まり）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }, { "id": "w3", "type": "webserver", "x": 2, "y": 3 }, { "id": "c", "type": "cache", "x": 1, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }, { "from": "lb", "to": "w3" }, { "from": "w1", "to": "c" }, { "from": "w2", "to": "c" }, { "from": "w3", "to": "c" }] }
+  ]
+}

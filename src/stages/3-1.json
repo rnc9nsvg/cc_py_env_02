@@ -1,0 +1,33 @@
+{
+  "id": "3-1",
+  "chapter": 3,
+  "title": "ロードバランサーはあるのに、なぜか落ちる",
+  "story": "ちゃんとロードバランサーを入れたのに、サーバーが1台止まったらサービスが全部止まった。今回も10コマ目に Webサーバーが1台止まる。どこが弱いか見つけて直そう。",
+  "hint": "ロードバランサーの後ろに、サーバーは何台いる？",
+  "traffic": { "rps": 80, "pattern": "constant", "ticks": 30 },
+  "events": [{ "tick": 10, "type": "fail", "target": "webserver", "count": 1 }],
+  "availableParts": { "webserver": 3, "loadbalancer": 1 },
+  "prePlaced": {
+    "nodes": [
+      { "id": "user", "type": "user", "x": 1, "y": 0 },
+      { "id": "lb", "type": "loadbalancer", "x": 1, "y": 2 },
+      { "id": "web1", "type": "webserver", "x": 1, "y": 4 }
+    ],
+    "edges": [
+      { "from": "user", "to": "lb" },
+      { "from": "lb", "to": "web1" }
+    ]
+  },
+  "goals": { "successRate": 0.95, "successRateAfterFailure": 0.95 },
+  "unlockCard": null,
+  "quiz": {
+    "question": "最初の構成の弱点をひとことで言うと？",
+    "choices": [
+      "ロードバランサーの処理が遅かった",
+      "後ろのサーバーが1台だけで、そこが止まると全部止まる「単一障害点」だった",
+      "ユーザーからのリクエストが多すぎた"
+    ],
+    "answer": 1,
+    "explanation": "そこが1つ止まるだけで全体が止まる場所を「単一障害点」という。ロードバランサーは振り分け先が2台以上あって初めて意味がある。構成図を見たら「1つしかないもの」を探すクセをつけよう。"
+  }
+}

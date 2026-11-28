@@ -1,0 +1,23 @@
+{
+  "id": "2-2",
+  "chapter": 2,
+  "title": "サーバーが1台止まっても止まらない構成にしよう",
+  "story": "深夜にサーバーが1台止まってサービス全体が止まった。もう止めたくない。今回は10コマ目に Webサーバーが1台止まる。",
+  "hint": "1台止まっても、残りで200件さばけるようにしよう。止まったサーバーを避けて振り分けてくれる部品があったよね。",
+  "traffic": { "rps": 200, "pattern": "constant", "ticks": 30 },
+  "events": [{ "tick": 10, "type": "fail", "target": "webserver", "count": 1 }],
+  "availableParts": { "webserver": 3, "loadbalancer": 1, "database": 1 },
+  "prePlaced": [],
+  "goals": { "successRate": 0.95, "successRateAfterFailure": 0.95, "maxMonthlyCost": 100000 },
+  "unlockCard": null,
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "サーバーを複数台にして、1台止まっても残りで動くようにした",
+      "サーバーを速いものに替えて、止まらないようにした",
+      "データベースを増やして、サーバーの代わりにした"
+    ],
+    "answer": 0,
+    "explanation": "1台止まっても全体が止まらないように、同じ役割を複数用意することを冗長化っていう。ロードバランサーは止まったサーバーを見分けて、生きているサーバーにだけ振り分けてくれる。"
+  }
+}

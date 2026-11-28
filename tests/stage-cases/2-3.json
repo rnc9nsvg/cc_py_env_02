@@ -1,0 +1,12 @@
+{
+  "solutions": [
+    { "note": "キュー→LB→Web2台", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "q", "type": "queue", "x": 1, "y": 1 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 2 }, { "id": "w1", "type": "webserver", "x": 0, "y": 4 }, { "id": "w2", "type": "webserver", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "q" }, { "from": "q", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }] }
+  ],
+  "bad": [
+    { "note": "キューなし（急増のときにあふれる）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 2 }, { "id": "w1", "type": "webserver", "x": 0, "y": 4 }, { "id": "w2", "type": "webserver", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }] },
+    { "note": "キュー→Web1台（流しきれずに残る）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "q", "type": "queue", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 1, "y": 3 }],
+      "edges": [{ "from": "user", "to": "q" }, { "from": "q", "to": "w1" }] }
+  ]
+}
