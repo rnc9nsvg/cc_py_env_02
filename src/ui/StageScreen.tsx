@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PARTS, PLACEABLE_PARTS } from '../sim/parts';
 import { addEdge, addNode, canConnect, countParts, monthlyCost, nodeAt, removeEdge, removeNode } from '../sim/board';
 import { judge, yen, type Judgement } from '../sim/judge';
@@ -43,6 +43,18 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   };
   const { frame, tickIndex } = usePlayback(phase === 'running' ? result!.sim : null, speed, finish);
   const peak = useMemo(() => (result && phase !== 'running' ? peakStats(result.sim) : null), [result, phase]);
+
+  // 実行中は盤面、終わったら結果カード、クリア後はクイズが画面に入るようにスクロールする。
+  // 盤面の下に出るだけだと、スマホでは画面の外になって気づけないため。
+  const boardRef = useRef<HTMLDivElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
+  const quizRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = phase === 'running' ? boardRef.current : phase === 'result' ? resultRef.current : phase === 'quiz' ? quizRef.current : null;
+    if (!target) return;
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: phase === 'running' ? 'start' : 'nearest' });
+  }, [phase]);
 
   const backToEdit = () => {
     if (phase === 'result' || phase === 'quiz') {
@@ -173,7 +185,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
         </ul>
       </section>
 
-      <div className="board-wrap">
+      <div className="board-wrap" ref={boardRef}>
         <BoardView
           board={board}
           selection={selection}
@@ -232,7 +244,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
       )}
 
       {phase === 'result' && result && (
-        <section className={`result ${result.cleared ? 'clear' : 'miss'}`}>
+        <section ref={resultRef} className={`result ${result.cleared ? 'clear' : 'miss'}`}>
           <h2>{result.cleared ? 'クリア！' : 'まだクリアじゃない'}</h2>
           <p className="result-summary">
             {Math.round(result.sim.total).toLocaleString()}件中 {Math.round(result.sim.succeeded).toLocaleString()}件 成功
@@ -254,7 +266,11 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
         </section>
       )}
 
-      {phase === 'quiz' && <QuizSheet quiz={stage.quiz} isLast={isLast} onNext={onNext} onBack={onBack} />}
+      {phase === 'quiz' && (
+        <div ref={quizRef}>
+          <QuizSheet quiz={stage.quiz} isLast={isLast} onNext={onNext} onBack={onBack} />
+        </div>
+      )}
 
       {cardOpen && stage.unlockCard && (
         <PartCard
