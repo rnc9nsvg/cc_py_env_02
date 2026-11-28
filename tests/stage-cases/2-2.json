@@ -1,0 +1,11 @@
+{
+  "solutions": [
+    { "note": "LB＋Web3台", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }, { "id": "w3", "type": "webserver", "x": 2, "y": 3 }], "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }, { "from": "lb", "to": "w3" }] }
+  ],
+  "bad": [
+    { "note": "LB＋Web2台（1台止まると足りない）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "w1" }, { "from": "lb", "to": "w2" }] },
+    { "note": "LBなしでWeb3台に直接（止まったサーバーにも送ってしまう）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 0, "y": 3 }, { "id": "w2", "type": "webserver", "x": 1, "y": 3 }, { "id": "w3", "type": "webserver", "x": 2, "y": 3 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "user", "to": "w2" }, { "from": "user", "to": "w3" }] }
+  ]
+}

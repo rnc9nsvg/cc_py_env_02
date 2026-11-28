@@ -1,0 +1,10 @@
+{
+  "solutions": [
+    { "note": "ユーザー→Web→DB", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "db", "type": "database", "x": 1, "y": 4 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "w1", "to": "db" }] }
+  ],
+  "bad": [
+    { "note": "Webサーバーだけ（データまで届かない）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }], "edges": [{ "from": "user", "to": "w1" }] },
+    { "note": "DBを置いたけどつないでない", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "db", "type": "database", "x": 1, "y": 4 }], "edges": [{ "from": "user", "to": "w1" }] }
+  ]
+}

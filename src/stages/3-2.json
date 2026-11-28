@@ -1,0 +1,44 @@
+{
+  "id": "3-2",
+  "chapter": 3,
+  "title": "サーバーを増やしたのに遅いまま",
+  "story": "遅いと言われたのでサーバーを4台に増やした。でも全然よくならない。どこが詰まっているか見つけて直そう。",
+  "hint": "実行して、赤くなっている部品を探そう。そこが詰まっている場所（ボトルネック）。",
+  "traffic": { "rps": 300, "pattern": "constant", "ticks": 20 },
+  "events": [],
+  "availableParts": { "webserver": 4, "loadbalancer": 1, "database": 1, "cache": 1 },
+  "prePlaced": {
+    "nodes": [
+      { "id": "user", "type": "user", "x": 1, "y": 0 },
+      { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 },
+      { "id": "web1", "type": "webserver", "x": 0, "y": 3 },
+      { "id": "web2", "type": "webserver", "x": 1, "y": 3 },
+      { "id": "web3", "type": "webserver", "x": 2, "y": 3 },
+      { "id": "web4", "type": "webserver", "x": 3, "y": 3 },
+      { "id": "db", "type": "database", "x": 1, "y": 5 }
+    ],
+    "edges": [
+      { "from": "user", "to": "lb" },
+      { "from": "lb", "to": "web1" },
+      { "from": "lb", "to": "web2" },
+      { "from": "lb", "to": "web3" },
+      { "from": "lb", "to": "web4" },
+      { "from": "web1", "to": "db" },
+      { "from": "web2", "to": "db" },
+      { "from": "web3", "to": "db" },
+      { "from": "web4", "to": "db" }
+    ]
+  },
+  "goals": { "successRate": 0.95, "needsData": true },
+  "unlockCard": null,
+  "quiz": {
+    "question": "最初の構成の弱点をひとことで言うと？",
+    "choices": [
+      "Webサーバーがまだ足りなかった",
+      "ロードバランサーが振り分けをまちがえていた",
+      "データベースが詰まっていて、手前をいくら増やしても全体は速くならなかった"
+    ],
+    "answer": 2,
+    "explanation": "全体の速さは、いちばん遅いところで決まる。この詰まっている場所を「ボトルネック」という。詰まってない場所を増やしてもムダで、まずボトルネックを見つけるのが大事。"
+  }
+}

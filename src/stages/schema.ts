@@ -1,0 +1,107 @@
+// ステージ JSON を読み込んで、形が正しいか確かめる。
+// 間違っていたら、どのファイルのどこがおかしいかをエラーで知らせる。
+import { PARTS, PLACEABLE_PARTS } from '../sim/parts';
+import { GRID_COLS, GRID_ROWS, canConnect, withUser } from '../sim/board';
+import type { Board, PartType, Stage } from '../sim/types';
+
+function fail(where: string, msg: string): never {
+  throw new Error(`ステージ ${where}: ${msg}`);
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+
+export function parseBoard(raw: unknown, where: string): Board {
+  const b = (raw ?? {}) as { nodes?: unknown; edges?: unknown };
+  // prePlaced: [] と書いてもいいように、配列なら空の盤面として扱う
+  if (Array.isArray(raw) && raw.length === 0) return withUser({ nodes: [], edges: [] });
+  if (!Array.isArray(b.nodes)) fail(where, 'nodes が配列になっていない');
+  const nodes = b.nodes.map((n: any, i: number) => {
+    if (!isStr(n?.id)) fail(where, `nodes[${i}].id がない`);
+    if (!(n.type in PARTS)) fail(where, `nodes[${i}].type「${n.type}」は知らない部品`);
+    if (!isNum(n.x) || !isNum(n.y) || n.x < 0 || n.y < 0 || n.x >= GRID_COLS || n.y >= GRID_ROWS) {
+      fail(where, `nodes[${i}] の位置 (${n.x}, ${n.y}) が盤面の外`);
+    }
+    return { id: n.id as string, type: n.type as PartType, x: n.x as number, y: n.y as number };
+  });
+  const ids = new Set<string>();
+  const cells = new Set<string>();
+  for (const n of nodes) {
+    if (ids.has(n.id)) fail(where, `id「${n.id}」がかぶっている`);
+    if (cells.has(`${n.x},${n.y}`)) fail(where, `(${n.x}, ${n.y}) に部品が2つある`);
+    ids.add(n.id);
+    cells.add(`${n.x},${n.y}`);
+  }
+  let board: Board = withUser({ nodes, edges: [] });
+  const edges = Array.isArray(b.edges) ? b.edges : [];
+  for (const [i, e] of edges.entries()) {
+    const [from, to] = Array.isArray(e) ? e : [e?.from, e?.to];
+    const check = canConnect(board, from, to);
+    if (!check.ok) fail(where, `edges[${i}] ${from}→${to}: ${check.reason}`);
+    board = { ...board, edges: [...board.edges, { from, to }] };
+  }
+  return board;
+}
+
+export function parseStage(raw: any, file: string): Stage {
+  const where = raw?.id ?? file;
+  if (!isStr(raw?.id)) fail(file, 'id がない');
+  if (![1, 2, 3].includes(raw.chapter)) fail(where, 'chapter は 1〜3');
+  if (!isStr(raw.title)) fail(where, 'title がない');
+  if (!isStr(raw.story)) fail(where, 'story がない');
+
+  const t = raw.traffic;
+  if (!isNum(t?.rps) || !isNum(t?.ticks) || t.ticks <= 0) fail(where, 'traffic の rps / ticks がおかしい');
+  if (t.pattern !== 'constant' && t.pattern !== 'spike') fail(where, 'traffic.pattern は constant か spike');
+  if (t.pattern === 'spike' && (!isNum(t.spike?.start) || !isNum(t.spike?.duration) || !isNum(t.spike?.rps))) {
+    fail(where, 'spike のときは traffic.spike に start / duration / rps を書く');
+  }
+
+  const events = Array.isArray(raw.events) ? raw.events : [];
+  for (const [i, ev] of events.entries()) {
+    if (ev.type !== 'fail' || !isNum(ev.tick) || !isNum(ev.count) || !PLACEABLE_PARTS.includes(ev.target)) {
+      fail(where, `events[${i}] がおかしい`);
+    }
+  }
+
+  const parts = raw.availableParts ?? {};
+  for (const [k, v] of Object.entries(parts)) {
+    if (!PLACEABLE_PARTS.includes(k as any) || !isNum(v)) fail(where, `availableParts.${k} がおかしい`);
+  }
+
+  const g = raw.goals;
+  if (!isNum(g?.successRate)) fail(where, 'goals.successRate がない');
+
+  const q = raw.quiz;
+  if (!isStr(q?.question) || !Array.isArray(q.choices) || q.choices.length !== 3 || !isNum(q.answer) || !isStr(q.explanation)) {
+    fail(where, 'quiz は question / choices(3つ) / answer / explanation を書く');
+  }
+  if (q.answer < 0 || q.answer >= q.choices.length) fail(where, 'quiz.answer が選択肢の範囲外');
+
+  if (raw.unlockCard !== null && raw.unlockCard !== undefined) {
+    const c = raw.unlockCard;
+    if (!PLACEABLE_PARTS.includes(c.part) || !isStr(c.title) || !isStr(c.body)) fail(where, 'unlockCard がおかしい');
+  }
+
+  return {
+    id: raw.id,
+    chapter: raw.chapter,
+    title: raw.title,
+    story: raw.story,
+    traffic: t,
+    events,
+    availableParts: parts,
+    prePlaced: parseBoard(raw.prePlaced ?? [], where),
+    goals: g,
+    unlockCard: raw.unlockCard ?? null,
+    hint: isStr(raw.hint) ? raw.hint : undefined,
+    quiz: q,
+  };
+}
+
+/** "1-2" と "1-10" を数字として並べる */
+export function compareStageId(a: string, b: string): number {
+  const pa = a.split('-').map(Number);
+  const pb = b.split('-').map(Number);
+  return pa[0] - pb[0] || pa[1] - pb[1];
+}

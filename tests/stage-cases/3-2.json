@@ -1,0 +1,11 @@
+{
+  "solutions": [
+    { "note": "WebとDBの間にキャッシュを入れる", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 3 }, { "id": "web2", "type": "webserver", "x": 1, "y": 3 }, { "id": "web3", "type": "webserver", "x": 2, "y": 3 }, { "id": "web4", "type": "webserver", "x": 3, "y": 3 }, { "id": "db", "type": "database", "x": 1, "y": 5 }, { "id": "cache", "type": "cache", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "lb", "to": "web3" }, { "from": "lb", "to": "web4" }, { "from": "web1", "to": "cache" }, { "from": "web2", "to": "cache" }, { "from": "web3", "to": "cache" }, { "from": "web4", "to": "cache" }, { "from": "cache", "to": "db" }] }
+  ],
+  "bad": [
+    { "note": "キャッシュを足したけど、DBへの直通も残している", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 3 }, { "id": "web2", "type": "webserver", "x": 1, "y": 3 }, { "id": "web3", "type": "webserver", "x": 2, "y": 3 }, { "id": "web4", "type": "webserver", "x": 3, "y": 3 }, { "id": "db", "type": "database", "x": 1, "y": 5 }, { "id": "cache", "type": "cache", "x": 2, "y": 4 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "lb", "to": "web3" }, { "from": "lb", "to": "web4" }, { "from": "web1", "to": "db" }, { "from": "web2", "to": "db" }, { "from": "web3", "to": "db" }, { "from": "web4", "to": "db" },
+        { "from": "web1", "to": "cache" }, { "from": "web2", "to": "cache" }, { "from": "web3", "to": "cache" }, { "from": "web4", "to": "cache" }, { "from": "cache", "to": "db" }] }
+  ]
+}

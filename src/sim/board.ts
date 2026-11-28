@@ -1,0 +1,97 @@
+// 盤面の操作（置く・つなぐ・消す）。すべて新しい Board を返す純粋関数。
+import { ALLOWED_TARGETS, PARTS } from './parts';
+import type { Board, BoardNode, PlaceablePartType, PartType } from './types';
+
+export const GRID_COLS = 4;
+export const GRID_ROWS = 6;
+export const USER_ID = 'user';
+
+export const edgeKey = (from: string, to: string) => `${from}->${to}`;
+
+export function nodeAt(board: Board, x: number, y: number): BoardNode | undefined {
+  return board.nodes.find((n) => n.x === x && n.y === y);
+}
+
+export function countParts(board: Board): Partial<Record<PartType, number>> {
+  const counts: Partial<Record<PartType, number>> = {};
+  for (const n of board.nodes) counts[n.type] = (counts[n.type] ?? 0) + 1;
+  return counts;
+}
+
+export function monthlyCost(board: Board): number {
+  return board.nodes.reduce((sum, n) => sum + PARTS[n.type].monthlyCost, 0);
+}
+
+function nextId(board: Board, type: PartType): string {
+  let i = 1;
+  while (board.nodes.some((n) => n.id === `${type}${i}`)) i++;
+  return `${type}${i}`;
+}
+
+export function addNode(board: Board, type: PlaceablePartType, x: number, y: number): Board {
+  if (x < 0 || y < 0 || x >= GRID_COLS || y >= GRID_ROWS) return board;
+  if (nodeAt(board, x, y)) return board;
+  return { ...board, nodes: [...board.nodes, { id: nextId(board, type), type, x, y }] };
+}
+
+export function removeNode(board: Board, id: string): Board {
+  if (id === USER_ID) return board;
+  return {
+    nodes: board.nodes.filter((n) => n.id !== id),
+    edges: board.edges.filter((e) => e.from !== id && e.to !== id),
+  };
+}
+
+export function removeEdge(board: Board, from: string, to: string): Board {
+  return { ...board, edges: board.edges.filter((e) => !(e.from === from && e.to === to)) };
+}
+
+/** to から辿って from に行けるなら、from→to をつなぐと輪になる */
+function reaches(board: Board, start: string, goal: string): boolean {
+  const seen = new Set<string>();
+  const stack = [start];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    if (cur === goal) return true;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    for (const e of board.edges) if (e.from === cur) stack.push(e.to);
+  }
+  return false;
+}
+
+export type ConnectCheck = { ok: true } | { ok: false; reason: string };
+
+export function canConnect(board: Board, from: string, to: string): ConnectCheck {
+  const a = board.nodes.find((n) => n.id === from);
+  const b = board.nodes.find((n) => n.id === to);
+  if (!a || !b) return { ok: false, reason: '部品が見つからない' };
+  if (from === to) return { ok: false, reason: '同じ部品どうしはつなげない' };
+  if (board.edges.some((e) => e.from === from && e.to === to)) {
+    return { ok: false, reason: 'もうつながってるよ' };
+  }
+  if (!ALLOWED_TARGETS[a.type].includes(b.type)) {
+    const targets = ALLOWED_TARGETS[a.type].map((t) => PARTS[t].name);
+    return {
+      ok: false,
+      reason:
+        targets.length === 0
+          ? `${PARTS[a.type].name}は終点なので、ここから先にはつなげない`
+          : `${PARTS[a.type].name}からつなげるのは ${targets.join('・')} だけ`,
+    };
+  }
+  if (reaches(board, to, from)) return { ok: false, reason: '輪っかになるつなぎ方はできない' };
+  return { ok: true };
+}
+
+export function addEdge(board: Board, from: string, to: string): Board {
+  if (!canConnect(board, from, to).ok) return board;
+  return { ...board, edges: [...board.edges, { from, to }] };
+}
+
+/** ユーザーが置かれていなければ、上の段に置いた盤面を返す */
+export function withUser(board: Board): Board {
+  if (board.nodes.some((n) => n.type === 'user')) return board;
+  const spot = nodeAt(board, 1, 0) ? { x: 0, y: 0 } : { x: 1, y: 0 };
+  return { ...board, nodes: [{ id: USER_ID, type: 'user', ...spot }, ...board.nodes] };
+}
