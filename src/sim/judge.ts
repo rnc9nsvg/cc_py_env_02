@@ -1,5 +1,5 @@
 // クリア判定。どの条件を満たしていて、どれが足りないかを返す。
-import { PARTS, PLACEABLE_PARTS } from './parts';
+import { PARTS, PLACEABLE_PARTS, RETRY_INFO, RETRY_MODES } from './parts';
 import { countParts, nodeName } from './board';
 import { simulate } from './simulate';
 import type { Board, SimResult, Stage } from './types';
@@ -36,6 +36,13 @@ export function partLimitProblems(board: Board, stage: Stage): string[] {
     const used = counts[type] ?? 0;
     const limit = stage.availableParts[type] ?? 0;
     if (used > limit) problems.push(`${PARTS[type].name}は${limit}個まで（今${used}個）`);
+  }
+  // まだ習っていないやり直し方は使えない
+  const allowed = stage.retryModes ?? [];
+  for (const mode of RETRY_MODES) {
+    if (!allowed.includes(mode) && board.edges.some((e) => e.retry === mode)) {
+      problems.push(`「${RETRY_INFO[mode].name}」はこのステージでは使えない`);
+    }
   }
   return problems;
 }
@@ -78,7 +85,7 @@ export function judge(board: Board, stage: Stage): Judgement {
   const problems = partLimitProblems(board, stage);
   checks.push({
     key: 'parts',
-    label: '使える部品の数を守る',
+    label: (stage.retryModes ?? []).length > 0 ? '使える部品の数とリトライを守る' : '使える部品の数を守る',
     ok: problems.length === 0,
     detail: problems.length === 0 ? 'OK' : problems.join('、'),
   });

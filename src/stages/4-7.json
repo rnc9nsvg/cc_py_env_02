@@ -1,0 +1,79 @@
+{
+  "id": "4-7",
+  "chapter": 4,
+  "title": "配送会社がときどき失敗する",
+  "story": "配送会社のシステムは、ときどき一瞬だけ受け付けに失敗するらしい。そのたびに、その1秒ぶんの注文が配送会社に届かずに消えている。相手のシステムは直せない。こっちでできることは？",
+  "hint": "Webサーバーと配送会社の間の線をタップすると、断られたときにやり直すかどうかを選べるよ。",
+  "traffic": {
+    "rps": 60,
+    "pattern": "constant",
+    "ticks": 25
+  },
+  "events": [
+    {
+      "tick": 5,
+      "type": "fail",
+      "target": "external",
+      "count": 1,
+      "duration": 1
+    },
+    {
+      "tick": 12,
+      "type": "fail",
+      "target": "external",
+      "count": 1,
+      "duration": 1
+    },
+    {
+      "tick": 19,
+      "type": "fail",
+      "target": "external",
+      "count": 1,
+      "duration": 1
+    }
+  ],
+  "availableParts": {
+    "webserver": 1
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "ship",
+        "type": "external",
+        "x": 1,
+        "y": 5,
+        "name": "配送会社"
+      }
+    ],
+    "edges": []
+  },
+  "goals": {
+    "successRate": 0.95,
+    "destinations": [
+      "ship"
+    ]
+  },
+  "unlockCard": {
+    "title": "リトライ（やり直し）",
+    "body": "相手に断られたときに、もう一度送ること。一瞬だけの失敗なら、少し待ってやり直せば、たいてい受け付けてもらえる。このゲームでは、Webサーバーや一斉配信から外部サービスへの線をタップして設定する。部品じゃないのでお金はかからない（プログラムの書き方の話）。"
+  },
+  "retryModes": [
+    "immediate"
+  ],
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "断られたら、もう一度送るようにした",
+      "配送会社を2社に増やした",
+      "断られた注文は、あきらめて捨てるようにした"
+    ],
+    "answer": 0,
+    "explanation": "相手がたまたま失敗したときに、もう一度送ることを「リトライ」という。一瞬だけの失敗なら、やり直せばたいてい成功する。ただし、やり直したぶん、相手に届く量は増える。そのせいで困ることもある（このあとのステージで出てくる）。"
+  }
+}

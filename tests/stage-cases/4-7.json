@@ -1,0 +1,10 @@
+{
+  "solutions": [
+    {"note": "Webサーバー→配送会社（すぐやり直す）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship", "retry": "immediate"}]}
+  ],
+  "bad": [
+    {"note": "やり直さない（止まった1秒ぶんが消える）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship"}]},
+    {"note": "間をあけてやり直す（このステージではまだ使えない）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship", "retry": "backoff"}]},
+    {"note": "Webサーバーで止めた", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}]}
+  ]
+}

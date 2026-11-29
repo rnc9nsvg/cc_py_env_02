@@ -18,9 +18,14 @@
 // - キューはためておいて、後ろの部品がこのコマにまだ受け取れる量だけ流す。上限を超えたら失敗
 //   （ほかから届く分を先に数えるため、キューはほかの部品より後に計算する）
 // - 最後のコマが終わってもキューに残っている分は失敗
-import { CACHE_HIT_RATE, DATA_SIDE, PARTS, SEND_SIDE } from './parts';
+// - 外部サービスは、ステージで受け付け上限（レート制限）を決められる。超えた分は断られる
+// - Webサーバー・一斉配信 → 外部サービスの線にリトライを設定すると、断られた分をあとのコマでもう一度送る
+//   （すぐ：1・1・1コマ後 ／ 間をあけて：1・2・4コマ後。3回までで、だめなら失敗。やり直しはWebサーバーの処理量を使わない）
+//   断られた量は、外部サービスに届いた量のうちあふれた割合を、どの線から来た分にも同じだけかける
+// - 最後のコマが終わってもやり直し待ちの分は失敗
+import { CACHE_HIT_RATE, DATA_SIDE, MAX_RETRIES, PARTS, RETRY_DELAYS, SEND_SIDE } from './parts';
 import { edgeKey, monthlyCost } from './board';
-import type { Board, BoardNode, Goals, NodeTickStat, PartType, SimResult, Stage, TickResult } from './types';
+import type { Board, BoardNode, Goals, NodeTickStat, PartType, RetryMode, SimResult, Stage, TickResult } from './types';
 
 /**
  * そのステージで「届いたら成功」になる届け先の一覧。
@@ -128,6 +133,10 @@ export function simulate(board: Board, stage: Stage): SimResult {
     : null;
 
   const buffers = new Map<string, number>();
+  // リトライを設定した線と、やり直し待ちの分（線ごと・送るコマごと）
+  const retryOf = new Map<string, RetryMode>(board.edges.filter((e) => e.retry).map((e) => [edgeKey(e.from, e.to), e.retry!]));
+  type Try = { attempt: number; amount: number };
+  const pending = new Map<string, Map<number, Try[]>>();
   const ticks: TickResult[] = [];
   let total = 0;
   let totalAfter = 0;
@@ -136,7 +145,8 @@ export function simulate(board: Board, stage: Stage): SimResult {
     const isDown = (id: string) => (effects.get(id) ?? []).some((ef) => ef.kind === 'fail' && active(ef, t));
     // そのコマに処理できる量（遅くなっていたら減る）
     const capOf = (id: string): number => {
-      const base = PARTS[byId.get(id)!.type].capacity;
+      const node = byId.get(id)!;
+      const base = node.limit ?? PARTS[node.type].capacity;
       const slow = (effects.get(id) ?? []).filter((ef) => ef.kind === 'slow' && active(ef, t));
       return slow.length ? Math.min(base, ...slow.map((ef) => ef.capacity)) : base;
     };
@@ -171,12 +181,34 @@ export function simulate(board: Board, stage: Stage): SimResult {
       for (const k of keys) tickDelivered.set(k, tickDelivered.get(k)! + amount);
     };
 
+    // このコマにリトライつきの線で送った分（何回目の送信か、を覚えておく）
+    const tries = new Map<string, { to: string; list: Try[] }>();
+    const push = (from: string, to: string, amount: number, attempt: number) => {
+      const key = edgeKey(from, to);
+      inbox.set(to, (inbox.get(to) ?? 0) + amount);
+      edges[key] = (edges[key] ?? 0) + amount;
+      if (retryOf.has(key)) {
+        const entry = tries.get(key) ?? { to, list: [] };
+        entry.list.push({ attempt, amount });
+        tries.set(key, entry);
+      }
+    };
     const send = (from: string, amount: number, targets: string[]) => {
       if (targets.length === 0 || amount <= 0) return;
       const share = amount / targets.length;
-      for (const to of targets) {
-        inbox.set(to, (inbox.get(to) ?? 0) + share);
-        edges[edgeKey(from, to)] = (edges[edgeKey(from, to)] ?? 0) + share;
+      for (const to of targets) push(from, to, share, 0);
+    };
+    /** このコマにやり直す分を送る。送る側が止まっていたら、その分は失敗 */
+    const resend = (n: BoardNode, kids: string[], stat: NodeTickStat) => {
+      for (const k of kids) {
+        const byTick = pending.get(edgeKey(n.id, k));
+        const due = byTick?.get(t);
+        if (!due) continue;
+        byTick!.delete(t);
+        for (const d of due) {
+          if (stat.down) stat.dropped += d.amount;
+          else push(n.id, k, d.amount, d.attempt);
+        }
       }
     };
 
@@ -197,8 +229,10 @@ export function simulate(board: Board, stage: Stage): SimResult {
       if (stat.down) {
         stat.dropped = incoming;
         stat.load = incoming > 0 ? Infinity : 0;
+        resend(n, kids, stat);
         continue;
       }
+      resend(n, kids, stat);
 
       switch (n.type) {
         case 'user': {
@@ -283,6 +317,22 @@ export function simulate(board: Board, stage: Stage): SimResult {
       }
     }
 
+    // 外部サービスで断られた分を、あとのコマのやり直しに回す
+    for (const [key, { to, list }] of tries) {
+      const st = nodes[to];
+      const rejectedRate = st && st.incoming > 0 ? st.dropped / st.incoming : 0;
+      if (rejectedRate <= 0) continue;
+      const mode = retryOf.get(key)!;
+      for (const c of list) {
+        const rejected = c.amount * rejectedRate;
+        if (rejected <= 1e-9 || c.attempt >= MAX_RETRIES) continue;
+        const due = t + RETRY_DELAYS[mode][c.attempt];
+        const byTick = pending.get(key) ?? new Map<number, Try[]>();
+        byTick.set(due, [...(byTick.get(due) ?? []), { attempt: c.attempt + 1, amount: rejected }]);
+        pending.set(key, byTick);
+      }
+    }
+
     const after = firstEventTick !== null && t >= firstEventTick;
     total += generated;
     if (after) totalAfter += generated;
@@ -298,6 +348,8 @@ export function simulate(board: Board, stage: Stage): SimResult {
   const succeeded = Math.min(total, ...delivered.values());
   const succeededAfter = Math.min(totalAfter, ...deliveredAfter.values());
   const leftInQueue = [...buffers.values()].reduce((s, v) => s + v, 0);
+  let leftInRetry = 0;
+  for (const byTick of pending.values()) for (const list of byTick.values()) for (const d of list) leftInRetry += d.amount;
   return {
     ticks,
     total,
@@ -310,6 +362,7 @@ export function simulate(board: Board, stage: Stage): SimResult {
       return { key, delivered: v, rate: total > 0 ? Math.min(1, v / total) : 0 };
     }),
     leftInQueue,
+    leftInRetry,
     monthlyCost: monthlyCost(board),
   };
 }

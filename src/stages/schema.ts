@@ -1,7 +1,7 @@
 // ステージ JSON を読み込んで、形が正しいか確かめる。
 // 間違っていたら、どのファイルのどこがおかしいかをエラーで知らせる。
-import { PARTS, PLACEABLE_PARTS } from '../sim/parts';
-import { GRID_COLS, GRID_ROWS, canConnect, withUser } from '../sim/board';
+import { PARTS, PLACEABLE_PARTS, RETRY_MODES } from '../sim/parts';
+import { GRID_COLS, GRID_ROWS, canConnect, canRetry, withUser } from '../sim/board';
 import type { Board, PartType, Stage } from '../sim/types';
 
 /** 障害イベントの対象・解説カードにできる部品（ユーザー以外） */
@@ -26,8 +26,13 @@ export function parseBoard(raw: unknown, where: string): Board {
       fail(where, `nodes[${i}] の位置 (${n.x}, ${n.y}) が盤面の外`);
     }
     if (n.name !== undefined && !isStr(n.name)) fail(where, `nodes[${i}].name は文字で書く`);
-    const node = { id: n.id as string, type: n.type as PartType, x: n.x as number, y: n.y as number };
-    return isStr(n.name) ? { ...node, name: n.name as string } : node;
+    if (n.limit !== undefined && (n.type !== 'external' || !isNum(n.limit) || n.limit <= 0)) {
+      fail(where, `nodes[${i}].limit（受け付け上限）は、外部サービスにだけ1以上の数で書く`);
+    }
+    const node: Board['nodes'][number] = { id: n.id as string, type: n.type as PartType, x: n.x as number, y: n.y as number };
+    if (isStr(n.name)) node.name = n.name;
+    if (isNum(n.limit)) node.limit = n.limit;
+    return node;
   });
   const ids = new Set<string>();
   const cells = new Set<string>();
@@ -41,9 +46,14 @@ export function parseBoard(raw: unknown, where: string): Board {
   const edges = Array.isArray(b.edges) ? b.edges : [];
   for (const [i, e] of edges.entries()) {
     const [from, to] = Array.isArray(e) ? e : [e?.from, e?.to];
+    const retry = Array.isArray(e) ? undefined : e?.retry;
     const check = canConnect(board, from, to);
     if (!check.ok) fail(where, `edges[${i}] ${from}→${to}: ${check.reason}`);
-    board = { ...board, edges: [...board.edges, { from, to }] };
+    board = { ...board, edges: [...board.edges, retry === undefined ? { from, to } : { from, to, retry }] };
+    if (retry !== undefined) {
+      if (!RETRY_MODES.includes(retry)) fail(where, `edges[${i}].retry は immediate か backoff`);
+      if (!canRetry(board, from, to)) fail(where, `edges[${i}] ${from}→${to}: リトライを設定できるのは、Webサーバー・一斉配信 → 外部サービスの線だけ`);
+    }
   }
   return board;
 }
@@ -94,7 +104,13 @@ export function parseStage(raw: any, file: string): Stage {
 
   if (raw.unlockCard !== null && raw.unlockCard !== undefined) {
     const c = raw.unlockCard;
-    if (!EVENT_TARGETS.includes(c.part) || !isStr(c.title) || !isStr(c.body)) fail(where, 'unlockCard がおかしい');
+    // part を書かなければ、部品ではなく考え方のカード（リトライなど）
+    if ((c.part !== undefined && !EVENT_TARGETS.includes(c.part)) || !isStr(c.title) || !isStr(c.body)) fail(where, 'unlockCard がおかしい');
+  }
+
+  const retryModes = raw.retryModes ?? [];
+  if (!Array.isArray(retryModes) || !retryModes.every((m: unknown) => RETRY_MODES.includes(m as any))) {
+    fail(where, 'retryModes は immediate / backoff を並べる');
   }
 
   const prePlaced = parseBoard(raw.prePlaced ?? [], where);
@@ -105,6 +121,9 @@ export function parseStage(raw: any, file: string): Stage {
     if (d !== 'data' && !prePlaced.nodes.some((n) => n.id === d && n.type === 'external')) {
       fail(where, `goals.destinations の「${d}」は "data" か、prePlaced に置いた外部サービスの id にする`);
     }
+  }
+  for (const e of prePlaced.edges) {
+    if (e.retry && !retryModes.includes(e.retry)) fail(where, `prePlaced の線 ${e.from}→${e.to} の retry「${e.retry}」が retryModes に入っていない`);
   }
   for (const [i, ev] of events.entries()) {
     if (ev.targetId !== undefined && !prePlaced.nodes.some((n) => n.id === ev.targetId && n.type === ev.target)) {
@@ -133,6 +152,7 @@ export function parseStage(raw: any, file: string): Stage {
     prePlaced,
     goals: g,
     unlockCard: raw.unlockCard ?? null,
+    ...(retryModes.length > 0 ? { retryModes } : {}),
     hint: isStr(raw.hint) ? raw.hint : undefined,
     quiz: q,
   };

@@ -147,10 +147,15 @@ button.wide { width: 100%; margin-top: 12px; }
 .lvl-down .node-bg { fill: var(--down-bg); stroke: var(--muted); stroke-dasharray: 4 3; }
 .node-down { fill: var(--over); font-size: 13px; font-weight: 700; }
 .node-buffer { fill: var(--muted); font-size: 9px; pointer-events: none; }
+.node-limit { fill: var(--muted); font-size: 8.5px; font-weight: 700; pointer-events: none; }
+.edge-retry { fill: var(--accent); font-size: 10px; font-weight: 700; pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .dot { fill: var(--dot); }
 .dot-drop { fill: var(--over); }
 
 .guide { margin: 6px 0; min-height: 3em; font-size: 14px; background: var(--surface); border-left: 4px solid var(--accent); padding: 6px 10px; border-radius: 6px; }
+.retry-choice { display: flex; gap: 6px; margin: 0 0 8px; }
+.retry-choice .choice { flex: 1; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; text-align: center; }
+.retry-choice .choice.active { border-color: var(--accent); outline: 2px solid var(--accent); background: var(--surface-2); font-weight: 700; }
 
 .palette { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: thin; }
 .part-btn { flex: none; display: grid; justify-items: center; gap: 0; width: 92px; padding: 6px 4px; line-height: 1.25; }
