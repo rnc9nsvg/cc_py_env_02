@@ -1,0 +1,14 @@
+{
+  "solutions": [
+    { "note": "両方のWebサーバーからキューを通して送る", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 2 }, { "id": "web2", "type": "webserver", "x": 2, "y": 2 }, { "id": "q", "type": "queue", "x": 1, "y": 4 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "web1", "to": "q" }, { "from": "web2", "to": "q" }, { "from": "q", "to": "ext" }] }
+  ],
+  "bad": [
+    { "note": "キューを足したけど、直接の線も残した", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 2 }, { "id": "web2", "type": "webserver", "x": 2, "y": 2 }, { "id": "q", "type": "queue", "x": 1, "y": 4 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "web1", "to": "q" }, { "from": "web2", "to": "q" }, { "from": "q", "to": "ext" }, { "from": "web1", "to": "ext" }, { "from": "web2", "to": "ext" }] },
+    { "note": "片方のWebサーバーだけキューを通した", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 2 }, { "id": "web2", "type": "webserver", "x": 2, "y": 2 }, { "id": "q", "type": "queue", "x": 1, "y": 4 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "web1", "to": "q" }, { "from": "q", "to": "ext" }, { "from": "web2", "to": "ext" }] },
+    { "note": "キューをロードバランサーの手前に置いた", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "q", "type": "queue", "x": 2, "y": 0 }, { "id": "lb", "type": "loadbalancer", "x": 1, "y": 1 }, { "id": "web1", "type": "webserver", "x": 0, "y": 2 }, { "id": "web2", "type": "webserver", "x": 2, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "q" }, { "from": "q", "to": "lb" }, { "from": "lb", "to": "web1" }, { "from": "lb", "to": "web2" }, { "from": "web1", "to": "ext" }, { "from": "web2", "to": "ext" }] }
+  ]
+}

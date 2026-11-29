@@ -1,0 +1,98 @@
+{
+  "id": "4-3",
+  "chapter": 4,
+  "title": "相手が遅くなると、注文が消える",
+  "story": "セールの日は、配送会社のシステムが混んで遅くなる。そのたびに、送りきれなかった注文が消えているらしい。相手のシステムは直せない。こっちの作りを直そう。",
+  "hint": "実行して、赤くなる場所を見てみよう。相手が遅い間も依頼を受け止めておいて、相手のペースで送るには？",
+  "traffic": {
+    "rps": 70,
+    "pattern": "constant",
+    "ticks": 30
+  },
+  "events": [
+    {
+      "tick": 8,
+      "type": "slow",
+      "target": "external",
+      "count": 1,
+      "duration": 10,
+      "capacity": 40
+    }
+  ],
+  "availableParts": {
+    "webserver": 2,
+    "loadbalancer": 1,
+    "queue": 1
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "lb",
+        "type": "loadbalancer",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "web1",
+        "type": "webserver",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "web2",
+        "type": "webserver",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "ext",
+        "type": "external",
+        "x": 1,
+        "y": 5
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "web1"
+      },
+      {
+        "from": "lb",
+        "to": "web2"
+      },
+      {
+        "from": "web1",
+        "to": "ext"
+      },
+      {
+        "from": "web2",
+        "to": "ext"
+      }
+    ]
+  },
+  "goals": {
+    "successRate": 0.95,
+    "needsExternal": true
+  },
+  "unlockCard": null,
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "相手が遅い間もキューで受け止めて、相手のペースで送るようにした",
+      "Webサーバーを増やして、相手を速くした",
+      "相手のシステムを自分のシステムに作りかえた"
+    ],
+    "answer": 0,
+    "explanation": "相手の調子（止まる・遅くなる）に、こっちが引きずられないようにする作りを「疎結合（そけつごう）」という。間にキューをはさむのは、その代表的なやり方。逆に、相手の調子がそのままこっちに響く作りを「密結合」という。"
+  }
+}

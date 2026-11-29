@@ -9,7 +9,9 @@
 // - Webサーバーがキャッシュにつながっていたら、80% をキャッシュに取りにいき、残り 20% をデータベースに取りにいく
 //   （キャッシュアサイド：Webサーバーがまずキャッシュに聞き、なかった分だけ自分でデータベースへ取りにいく）
 //   データベースにつながっていなければ、その 20% はデータが見つからず失敗
-// - キャッシュとデータベースは終点。届いて処理できたら成功
+// - キャッシュとデータベースは終点。届いて処理できたら成功（外部サービスまで届けるステージでは失敗）
+// - 外部サービス（よその会社のシステム）も終点。届いて処理できたら成功（データまで届けるステージでは失敗）
+// - 障害イベント：fail は止まる、slow は処理できる量が減る。duration があれば、そのコマ数で元に戻る
 // - キューはためておいて、後ろの部品がさばける量だけ毎コマ流す。上限を超えたら失敗
 // - 最後のコマが終わってもキューに残っている分は失敗
 import { CACHE_HIT_RATE, PARTS } from './parts';
@@ -25,16 +27,39 @@ export function rpsAt(stage: Pick<Stage, 'traffic'>, tick: number): number {
   return traffic.rps;
 }
 
-/** 止まる部品を決める。同じ種類の中で、上の段・左の列から順に止める */
-function pickFailures(board: Board, stage: Pick<Stage, 'events'>): Map<string, number> {
-  const downAt = new Map<string, number>();
+interface Effect {
+  kind: 'fail' | 'slow';
+  from: number;
+  /** このコマから元に戻る（Infinity なら戻らない） */
+  to: number;
+  capacity: number;
+}
+
+const active = (ef: Effect, t: number) => ef.from <= t && t < ef.to;
+const loadOf = (incoming: number, cap: number) => (cap > 0 ? incoming / cap : incoming > 0 ? Infinity : 0);
+
+/**
+ * 障害イベントが当たる部品を決める。同じ種類の中で、上の段・左の列から順に選ぶ。
+ * そのとき同じ種類の障害がすでに起きている部品は選ばない。
+ */
+function pickEffects(board: Board, stage: Pick<Stage, 'events'>): Map<string, Effect[]> {
+  const effects = new Map<string, Effect[]>();
   for (const ev of [...stage.events].sort((a, b) => a.tick - b.tick)) {
     const candidates = board.nodes
-      .filter((n) => n.type === ev.target && !downAt.has(n.id))
+      .filter((n) => n.type === ev.target && !(effects.get(n.id) ?? []).some((ef) => ef.kind === ev.type && active(ef, ev.tick)))
       .sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const n of candidates.slice(0, ev.count)) downAt.set(n.id, ev.tick);
+    for (const n of candidates.slice(0, ev.count)) {
+      const list = effects.get(n.id) ?? [];
+      list.push({
+        kind: ev.type,
+        from: ev.tick,
+        to: ev.duration !== undefined ? ev.tick + ev.duration : Infinity,
+        capacity: ev.capacity ?? 0,
+      });
+      effects.set(n.id, list);
+    }
   }
-  return downAt;
+  return effects;
 }
 
 function topoOrder(board: Board): BoardNode[] {
@@ -64,8 +89,9 @@ export function simulate(board: Board, stage: Stage): SimResult {
   const children = new Map<string, string[]>(board.nodes.map((n) => [n.id, []]));
   for (const e of board.edges) children.get(e.from)?.push(e.to);
   const byId = new Map(board.nodes.map((n) => [n.id, n]));
-  const downAt = pickFailures(board, stage);
+  const effects = pickEffects(board, stage);
   const needsData = stage.goals.needsData ?? false;
+  const needsExternal = stage.goals.needsExternal ?? false;
   const firstEventTick = stage.events.length
     ? Math.min(...stage.events.map((e) => e.tick))
     : null;
@@ -78,7 +104,13 @@ export function simulate(board: Board, stage: Stage): SimResult {
   let succeededAfter = 0;
 
   for (let t = 0; t < stage.traffic.ticks; t++) {
-    const isDown = (id: string) => (downAt.get(id) ?? Infinity) <= t;
+    const isDown = (id: string) => (effects.get(id) ?? []).some((ef) => ef.kind === 'fail' && active(ef, t));
+    // そのコマに処理できる量（遅くなっていたら減る）
+    const capOf = (id: string): number => {
+      const base = PARTS[byId.get(id)!.type].capacity;
+      const slow = (effects.get(id) ?? []).filter((ef) => ef.kind === 'slow' && active(ef, t));
+      return slow.length ? Math.min(base, ...slow.map((ef) => ef.capacity)) : base;
+    };
 
     // その部品がこのコマで受け止められる量（キューが流す量を決めるのに使う）
     const effCap = (id: string): number => {
@@ -86,10 +118,10 @@ export function simulate(board: Board, stage: Stage): SimResult {
       if (isDown(id)) return 0;
       if (n.type === 'loadbalancer') {
         const sum = (children.get(id) ?? []).reduce((s, c) => s + effCap(c), 0);
-        return Math.min(PARTS.loadbalancer.capacity, sum);
+        return Math.min(capOf(id), sum);
       }
       if (n.type === 'queue') return PARTS.queue.capacity - (buffers.get(id) ?? 0);
-      return PARTS[n.type].capacity;
+      return capOf(id);
     };
 
     const inbox = new Map<string, number>();
@@ -110,7 +142,7 @@ export function simulate(board: Board, stage: Stage): SimResult {
     for (const n of order) {
       const incoming = n.type === 'user' ? generated : (inbox.get(n.id) ?? 0);
       const kids = children.get(n.id) ?? [];
-      const cap = PARTS[n.type].capacity;
+      const cap = capOf(n.id);
       const stat: NodeTickStat = {
         incoming,
         processed: 0,
@@ -137,7 +169,7 @@ export function simulate(board: Board, stage: Stage): SimResult {
         case 'loadbalancer': {
           stat.processed = Math.min(incoming, cap);
           stat.dropped = incoming - stat.processed;
-          stat.load = incoming / cap;
+          stat.load = loadOf(incoming, cap);
           const alive = kids.filter((k) => !isDown(k));
           if (alive.length === 0) stat.deadEnd = stat.processed;
           send(n.id, stat.processed, alive);
@@ -146,11 +178,11 @@ export function simulate(board: Board, stage: Stage): SimResult {
         case 'webserver': {
           stat.processed = Math.min(incoming, cap);
           stat.dropped = incoming - stat.processed;
-          stat.load = incoming / cap;
+          stat.load = loadOf(incoming, cap);
           const caches = kids.filter((k) => byId.get(k)!.type === 'cache');
           const others = kids.filter((k) => byId.get(k)!.type !== 'cache');
           if (kids.length === 0) {
-            if (needsData) stat.deadEnd = stat.processed;
+            if (needsData || needsExternal) stat.deadEnd = stat.processed;
             else tickSucceeded += stat.processed;
           } else if (caches.length === 0) {
             send(n.id, stat.processed, others);
@@ -164,11 +196,15 @@ export function simulate(board: Board, stage: Stage): SimResult {
           break;
         }
         case 'cache':
-        case 'database': {
+        case 'database':
+        case 'external': {
           stat.processed = Math.min(incoming, cap);
           stat.dropped = incoming - stat.processed;
-          stat.load = incoming / cap;
-          tickSucceeded += stat.processed;
+          stat.load = loadOf(incoming, cap);
+          // 届け先がちがう（データが必要なのに外部サービスに届いた、またはその逆）なら失敗
+          const wrong = n.type === 'external' ? needsData : needsExternal;
+          if (wrong) stat.deadEnd = stat.processed;
+          else tickSucceeded += stat.processed;
           break;
         }
         case 'queue': {

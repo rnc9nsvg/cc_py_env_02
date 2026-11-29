@@ -1,5 +1,5 @@
 // 盤面の操作（置く・つなぐ・消す）。すべて新しい Board を返す純粋関数。
-import { ALLOWED_TARGETS, PARTS } from './parts';
+import { ALLOWED_TARGETS, FIXED_PARTS, PARTS } from './parts';
 import type { Board, BoardNode, PlaceablePartType, PartType } from './types';
 
 export const GRID_COLS = 4;
@@ -35,7 +35,8 @@ export function addNode(board: Board, type: PlaceablePartType, x: number, y: num
 }
 
 export function removeNode(board: Board, id: string): Board {
-  if (id === USER_ID) return board;
+  const node = board.nodes.find((n) => n.id === id);
+  if (!node || FIXED_PARTS.includes(node.type)) return board;
   return {
     nodes: board.nodes.filter((n) => n.id !== id),
     edges: board.edges.filter((e) => e.from !== id && e.to !== id),

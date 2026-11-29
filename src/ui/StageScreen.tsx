@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PARTS, PLACEABLE_PARTS } from '../sim/parts';
+import { ALLOWED_TARGETS, FIXED_PARTS, PARTS, PLACEABLE_PARTS } from '../sim/parts';
 import { addEdge, addNode, canConnect, countParts, monthlyCost, nodeAt, removeEdge, removeNode } from '../sim/board';
 import { judge, yen, type Judgement } from '../sim/judge';
-import type { Board, PlaceablePartType, Stage } from '../sim/types';
+import type { Board, PlaceablePartType, Stage, StageEvent } from '../sim/types';
 import { BoardView, type Selection } from './BoardView';
 import { peakStats, usePlayback } from './usePlayback';
 import { PartCard, PartList, QuizSheet } from './Modals';
@@ -21,6 +21,17 @@ type Phase = 'edit' | 'running' | 'result' | 'quiz';
 
 const pct = (v: number) => `${Math.floor(v * 1000) / 10}%`;
 
+/** お題の欄に出す障害イベントの説明 */
+function eventText(ev: StageEvent): string {
+  const name = PARTS[ev.target].name;
+  const who = ev.target === 'external' ? name : `${name}${ev.count}台`;
+  if (ev.type === 'slow') {
+    const span = ev.duration !== undefined ? `${ev.tick}コマ目から${ev.duration}コマの間` : `${ev.tick}コマ目から`;
+    return `${span}、${who}が遅くなる（1秒に${ev.capacity}件まで）`;
+  }
+  return `${ev.tick}コマ目に${who}が止まる${ev.duration !== undefined ? `（${ev.duration}コマで戻る）` : ''}`;
+}
+
 export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onCleared, onNext, onBack }: Props) {
   const [board, setBoard] = useState<Board>(stage.prePlaced);
   const [placing, setPlacing] = useState<PlaceablePartType | null>(null);
@@ -36,6 +47,8 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   const counts = countParts(board);
   const cost = monthlyCost(board);
   const palette = PLACEABLE_PARTS.filter((t) => (stage.availableParts[t] ?? 0) > 0);
+  // 最初から置いてある、消せない部品（ユーザー・外部サービス）。部品の一覧に出す
+  const fixedInStage = FIXED_PARTS.filter((t) => t === 'user' || stage.prePlaced.nodes.some((n) => n.type === t));
   const remaining = (t: PlaceablePartType) => (stage.availableParts[t] ?? 0) - (counts[t] ?? 0);
 
   const finish = () => {
@@ -146,9 +159,13 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   if (message) guide = message;
   else if (placing) guide = `置きたいマスをタップしてね（${PARTS[placing].name}：あと${remaining(placing)}個）`;
   else if (selectedNode) {
-    guide = selectedNode.type === 'database'
-      ? 'データベースは終点。消すなら下の「削除」'
-      : `${PARTS[selectedNode.type].name}を選択中。つなぎ先の部品をタップ`;
+    const name = PARTS[selectedNode.type].name;
+    const fixed = FIXED_PARTS.includes(selectedNode.type);
+    if (ALLOWED_TARGETS[selectedNode.type].length === 0) {
+      guide = fixed ? `${name}は終点。最初から置いてある部品なので消せない` : `${name}は終点。消すなら下の「削除」`;
+    } else {
+      guide = `${name}を選択中。つなぎ先の部品をタップ`;
+    }
   } else if (selection?.kind === 'edge') guide = '線を選択中。消すなら下の「削除」';
   else guide = '部品をタップして選ぶ → 別の部品をタップでつながるよ';
 
@@ -179,9 +196,10 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
           <li>ユーザー {stage.traffic.rps} rps{stage.traffic.pattern === 'spike' && stage.traffic.spike ? `（${stage.traffic.spike.start}コマ目から${stage.traffic.spike.duration}コマだけ ${stage.traffic.spike.rps} rps）` : ''}</li>
           <li>成功率 {pct(g.successRate)} 以上</li>
           {g.needsData && <li>データまで届けて成功</li>}
+          {g.needsExternal && <li>外部サービスまで届けて成功</li>}
           {g.maxMonthlyCost !== undefined && <li>月額 {yen(g.maxMonthlyCost)} 以内</li>}
           {stage.events.map((ev, i) => (
-            <li key={i} className="goal-event">⚠️ {ev.tick}コマ目に{PARTS[ev.target].name}が{ev.count}台止まる</li>
+            <li key={i} className="goal-event">⚠️ {eventText(ev)}</li>
           ))}
         </ul>
       </section>
@@ -227,7 +245,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
             ))}
           </div>
           <div className="actions">
-            {selection && !(selection.kind === 'node' && selection.id === 'user') ? (
+            {selection && !(selectedNode && FIXED_PARTS.includes(selectedNode.type)) ? (
               <button className="danger" onClick={onDelete}>削除</button>
             ) : (
               <button className="ghost" onClick={onReset}>やり直す</button>
@@ -274,7 +292,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
         </div>
       )}
 
-      {listOpen && <PartList parts={['user', ...palette]} card={stage.unlockCard} onClose={() => setListOpen(false)} />}
+      {listOpen && <PartList parts={[...fixedInStage, ...palette]} card={stage.unlockCard} onClose={() => setListOpen(false)} />}
 
       {cardOpen && stage.unlockCard && (
         <PartCard
