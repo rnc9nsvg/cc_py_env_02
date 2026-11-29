@@ -62,7 +62,11 @@
           "to": "cache"
         },
         {
-          "from": "cache",
+          "from": "web1",
+          "to": "db"
+        },
+        {
+          "from": "web4",
           "to": "db"
         }
       ]
@@ -119,7 +123,11 @@
           "to": "cache"
         },
         {
-          "from": "cache",
+          "from": "web1",
+          "to": "db"
+        },
+        {
+          "from": "web4",
           "to": "db"
         }
       ]
@@ -216,7 +224,19 @@
           "to": "cache"
         },
         {
-          "from": "cache",
+          "from": "web1",
+          "to": "db"
+        },
+        {
+          "from": "web2",
+          "to": "db"
+        },
+        {
+          "from": "web3",
+          "to": "db"
+        },
+        {
+          "from": "web4",
           "to": "db"
         }
       ]
@@ -306,7 +326,7 @@
           "to": "cache"
         },
         {
-          "from": "cache",
+          "from": "web1",
           "to": "db"
         }
       ]
