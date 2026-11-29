@@ -1,0 +1,12 @@
+{
+  "solutions": [
+    { "note": "ユーザー→Webサーバー→外部サービス", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "w1", "to": "ext" }] }
+  ],
+  "bad": [
+    { "note": "置いただけでつないでない", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [] },
+    { "note": "Webサーバーで止めて、外部サービスに送ってない", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "w1" }] }
+  ]
+}

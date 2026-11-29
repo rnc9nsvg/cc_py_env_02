@@ -4,6 +4,9 @@ import { PARTS, PLACEABLE_PARTS } from '../sim/parts';
 import { GRID_COLS, GRID_ROWS, canConnect, withUser } from '../sim/board';
 import type { Board, PartType, Stage } from '../sim/types';
 
+/** 障害イベントの対象・解説カードにできる部品（ユーザー以外） */
+const EVENT_TARGETS: string[] = [...PLACEABLE_PARTS, 'external'];
+
 function fail(where: string, msg: string): never {
   throw new Error(`ステージ ${where}: ${msg}`);
 }
@@ -46,7 +49,7 @@ export function parseBoard(raw: unknown, where: string): Board {
 export function parseStage(raw: any, file: string): Stage {
   const where = raw?.id ?? file;
   if (!isStr(raw?.id)) fail(file, 'id がない');
-  if (![1, 2, 3].includes(raw.chapter)) fail(where, 'chapter は 1〜3');
+  if (![1, 2, 3, 4].includes(raw.chapter)) fail(where, 'chapter は 1〜4');
   if (!isStr(raw.title)) fail(where, 'title がない');
   if (!isStr(raw.story)) fail(where, 'story がない');
 
@@ -59,9 +62,11 @@ export function parseStage(raw: any, file: string): Stage {
 
   const events = Array.isArray(raw.events) ? raw.events : [];
   for (const [i, ev] of events.entries()) {
-    if (ev.type !== 'fail' || !isNum(ev.tick) || !isNum(ev.count) || !PLACEABLE_PARTS.includes(ev.target)) {
-      fail(where, `events[${i}] がおかしい`);
+    if ((ev.type !== 'fail' && ev.type !== 'slow') || !isNum(ev.tick) || !isNum(ev.count) || !EVENT_TARGETS.includes(ev.target)) {
+      fail(where, `events[${i}] がおかしい（type は fail か slow、target は部品の種類）`);
     }
+    if (ev.duration !== undefined && (!isNum(ev.duration) || ev.duration <= 0)) fail(where, `events[${i}].duration は1以上の数`);
+    if (ev.type === 'slow' && (!isNum(ev.capacity) || ev.capacity < 0)) fail(where, `events[${i}] は slow なので capacity（遅くなったときに1秒で処理できる量）を書く`);
   }
 
   const parts = raw.availableParts ?? {};
@@ -80,7 +85,12 @@ export function parseStage(raw: any, file: string): Stage {
 
   if (raw.unlockCard !== null && raw.unlockCard !== undefined) {
     const c = raw.unlockCard;
-    if (!PLACEABLE_PARTS.includes(c.part) || !isStr(c.title) || !isStr(c.body)) fail(where, 'unlockCard がおかしい');
+    if (!EVENT_TARGETS.includes(c.part) || !isStr(c.title) || !isStr(c.body)) fail(where, 'unlockCard がおかしい');
+  }
+
+  const prePlaced = parseBoard(raw.prePlaced ?? [], where);
+  if (g.needsExternal && !prePlaced.nodes.some((n) => n.type === 'external')) {
+    fail(where, 'goals.needsExternal のときは prePlaced に外部サービス（external）を置く');
   }
 
   return {
@@ -91,7 +101,7 @@ export function parseStage(raw: any, file: string): Stage {
     traffic: t,
     events,
     availableParts: parts,
-    prePlaced: parseBoard(raw.prePlaced ?? [], where),
+    prePlaced,
     goals: g,
     unlockCard: raw.unlockCard ?? null,
     hint: isStr(raw.hint) ? raw.hint : undefined,

@@ -101,7 +101,23 @@ export const PARTS: Record<PartType, PartSpec> = {
     aws: 'SQS',
     gcp: 'Pub/Sub',
   },
+  external: {
+    type: 'external',
+    name: '外部サービス',
+    label: ['外部', 'サービス'],
+    icon: '🏢',
+    role: 'よその会社のシステム。依頼を受け取る',
+    short: '100件/秒',
+    behavior: '配送会社や決済会社のような、よその会社のシステム。最初から置いてあって、自分では置いたり消したりできない。1秒に100件まで受け付けて、届いたら成功。止まったり遅くなったりすることがあるけど、こっちでは直せない。外部サービスの先には何もつなげない（終点）。',
+    capacity: 100,
+    monthlyCost: 0,
+    aws: null,
+    gcp: null,
+  },
 };
+
+/** 最初から置いてあって、置いたり消したりできない部品 */
+export const FIXED_PARTS: PartType[] = ['user', 'external'];
 
 export const PLACEABLE_PARTS: PlaceablePartType[] = [
   'webserver',
@@ -114,9 +130,10 @@ export const PLACEABLE_PARTS: PlaceablePartType[] = [
 /** つないでいい組み合わせ（つなぎ元 → つなぎ先） */
 export const ALLOWED_TARGETS: Record<PartType, PartType[]> = {
   user: ['webserver', 'loadbalancer', 'queue'],
-  queue: ['webserver', 'loadbalancer'],
+  queue: ['webserver', 'loadbalancer', 'external'],
   loadbalancer: ['webserver'],
-  webserver: ['database', 'cache'],
+  webserver: ['database', 'cache', 'external', 'queue'],
   cache: [],
   database: [],
+  external: [],
 };

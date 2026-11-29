@@ -1,0 +1,14 @@
+{
+  "solutions": [
+    { "note": "Webサーバー→キュー→外部サービス（非同期）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "q", "type": "queue", "x": 1, "y": 4 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "w1", "to": "q" }, { "from": "q", "to": "ext" }] }
+  ],
+  "bad": [
+    { "note": "Webサーバーから外部サービスに直接（同期）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "w1", "to": "ext" }] },
+    { "note": "キューをWebサーバーの手前に置いた（相手が止まると失敗するのは同じ）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "q", "type": "queue", "x": 1, "y": 1 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "q" }, { "from": "q", "to": "w1" }, { "from": "w1", "to": "ext" }] },
+    { "note": "キューも直接の線も両方つないだ（直接送った半分が失敗する）", "nodes": [{ "id": "user", "type": "user", "x": 1, "y": 0 }, { "id": "w1", "type": "webserver", "x": 1, "y": 2 }, { "id": "q", "type": "queue", "x": 1, "y": 4 }, { "id": "ext", "type": "external", "x": 1, "y": 5 }],
+      "edges": [{ "from": "user", "to": "w1" }, { "from": "w1", "to": "q" }, { "from": "q", "to": "ext" }, { "from": "w1", "to": "ext" }] }
+  ]
+}

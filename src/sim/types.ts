@@ -1,9 +1,12 @@
 // シミュレーションで使う型。UI には依存しない。
 
-export type PartType = 'user' | 'webserver' | 'database' | 'loadbalancer' | 'cache' | 'queue';
+export type PartType = 'user' | 'webserver' | 'database' | 'loadbalancer' | 'cache' | 'queue' | 'external';
 
-/** プレイヤーが置ける部品（ユーザーは最初から置いてあり、置けない） */
-export type PlaceablePartType = Exclude<PartType, 'user'>;
+/** 最初から盤面に置いてあり、プレイヤーは置いたり消したりできない部品 */
+export type FixedPartType = 'user' | 'external';
+
+/** プレイヤーが置ける部品 */
+export type PlaceablePartType = Exclude<PartType, FixedPartType>;
 
 export interface BoardNode {
   id: string;
@@ -30,11 +33,16 @@ export interface Traffic {
   spike?: { start: number; duration: number; rps: number };
 }
 
-export interface FailEvent {
+export interface StageEvent {
   tick: number;
-  type: 'fail';
-  target: PlaceablePartType;
+  /** fail：止まる ／ slow：遅くなる（処理できる量が減る） */
+  type: 'fail' | 'slow';
+  target: Exclude<PartType, 'user'>;
   count: number;
+  /** 何コマで元に戻るか。書かなければ最後まで戻らない */
+  duration?: number;
+  /** slow のとき：その間に1秒で処理できる量 */
+  capacity?: number;
 }
 
 export interface Goals {
@@ -46,10 +54,12 @@ export interface Goals {
   successRateAfterFailure?: number;
   /** true なら、データ（データベースかキャッシュ）まで届いて初めて成功 */
   needsData?: boolean;
+  /** true なら、外部サービスまで届いて初めて成功 */
+  needsExternal?: boolean;
 }
 
 export interface UnlockCard {
-  part: PlaceablePartType;
+  part: Exclude<PartType, 'user'>;
   title: string;
   body: string;
 }
@@ -63,11 +73,11 @@ export interface Quiz {
 
 export interface Stage {
   id: string;
-  chapter: 1 | 2 | 3;
+  chapter: 1 | 2 | 3 | 4;
   title: string;
   story: string;
   traffic: Traffic;
-  events: FailEvent[];
+  events: StageEvent[];
   availableParts: Partial<Record<PlaceablePartType, number>>;
   prePlaced: Board;
   goals: Goals;

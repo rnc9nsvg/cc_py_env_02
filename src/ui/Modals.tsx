@@ -13,7 +13,7 @@ export function PartCard({ card, onClose }: { card: UnlockCard; onClose: () => v
         <dl className="card-spec">
           <div><dt>役割</dt><dd>{spec.role}</dd></div>
           <div><dt>{card.part === 'queue' ? 'ためられる量' : '処理できる量'}</dt><dd>{card.part === 'queue' ? `${spec.capacity}件まで` : `1秒に${spec.capacity}件まで`}</dd></div>
-          <div><dt>月額</dt><dd>{spec.monthlyCost.toLocaleString('ja-JP')}円（架空）</dd></div>
+          <div><dt>月額</dt><dd>{card.part === 'external' ? '0円（よその会社の持ち物）' : `${spec.monthlyCost.toLocaleString('ja-JP')}円（架空）`}</dd></div>
         </dl>
         {spec.aws && spec.gcp && (
           <p className="cloud-names">AWS：{spec.aws} ／ GCP：{spec.gcp}</p>
@@ -50,7 +50,7 @@ export function PartList({ parts, card, onClose }: { parts: PartType[]; card: Un
                   {t !== 'user' && (
                     <>
                       <div><dt>{t === 'queue' ? 'ためられる量' : '処理できる量'}</dt><dd>{t === 'queue' ? `${spec.capacity}件まで` : `1秒に${spec.capacity}件まで`}</dd></div>
-                      <div><dt>月額</dt><dd>{spec.monthlyCost.toLocaleString('ja-JP')}円</dd></div>
+                      <div><dt>月額</dt><dd>{t === 'external' ? '0円（よその会社の持ち物）' : `${spec.monthlyCost.toLocaleString('ja-JP')}円`}</dd></div>
                     </>
                   )}
                   <div><dt>動き方</dt><dd>{spec.behavior}</dd></div>

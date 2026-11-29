@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { simulate, rpsAt } from '../src/sim/simulate';
 import { judge } from '../src/sim/judge';
 import { addEdge, addNode, canConnect, edgeKey, removeNode, withUser } from '../src/sim/board';
+import { parseStage } from '../src/stages/schema';
 import type { Board, Stage } from '../src/sim/types';
 
 function stage(over: Partial<Stage> = {}): Stage {
@@ -215,5 +216,100 @@ describe('盤面の操作', () => {
     b = removeNode(b, 'webserver1');
     expect(b.edges).toHaveLength(0);
     expect(removeNode(b, 'user').nodes).toHaveLength(1);
+  });
+});
+
+describe('外部サービス（システム間連携）', () => {
+  const ext = n('x', 'external', 0, 3);
+  const direct: Board = { nodes: [user, n('w', 'webserver'), ext], edges: [e('user', 'w'), e('w', 'x')] };
+  const viaQueue: Board = {
+    nodes: [user, n('w', 'webserver'), n('q', 'queue', 0, 2), ext],
+    edges: [e('user', 'w'), e('w', 'q'), e('q', 'x')],
+  };
+  const needExt = (over: Partial<Stage> = {}) =>
+    stage({ traffic: { rps: 60, pattern: 'constant', ticks: 30 }, goals: { successRate: 0.95, needsExternal: true }, ...over });
+
+  it('外部サービスに届いたら成功', () => {
+    expect(simulate(direct, needExt()).successRate).toBeCloseTo(1);
+  });
+
+  it('外部サービスまで届けるステージでは、Webサーバーで止めると失敗', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), ext], edges: [e('user', 'w')] };
+    expect(simulate(b, needExt()).successRate).toBe(0);
+  });
+
+  it('データまで届けるステージでは、外部サービスに届いても成功にならない', () => {
+    expect(simulate(direct, stage({ goals: { successRate: 0.9, needsData: true } })).successRate).toBe(0);
+  });
+
+  it('止まる障害に duration があれば、そのコマ数で元に戻る', () => {
+    const s = needExt({ events: [{ tick: 10, type: 'fail', target: 'external', count: 1, duration: 5 }] });
+    const r = simulate(direct, s);
+    expect(r.ticks[9].nodes.x.down).toBe(false);
+    expect(r.ticks[10].nodes.x.down).toBe(true);
+    expect(r.ticks[14].nodes.x.down).toBe(true);
+    expect(r.ticks[15].nodes.x.down).toBe(false);
+    // 30コマのうち5コマぶん失敗する
+    expect(r.successRate).toBeCloseTo(25 / 30);
+  });
+
+  it('duration がなければ、最後まで止まったまま（今までのステージと同じ）', () => {
+    const s = needExt({ events: [{ tick: 10, type: 'fail', target: 'external', count: 1 }] });
+    expect(simulate(direct, s).ticks[29].nodes.x.down).toBe(true);
+  });
+
+  it('遅くなる障害の間は、処理できる量が減ってあふれる', () => {
+    const s = needExt({ events: [{ tick: 5, type: 'slow', target: 'external', count: 1, duration: 3, capacity: 40 }] });
+    const r = simulate(direct, s);
+    expect(r.ticks[5].nodes.x.processed).toBe(40);
+    expect(r.ticks[5].nodes.x.dropped).toBe(20);
+    expect(r.ticks[8].nodes.x.processed).toBe(60);
+  });
+
+  it('キューをはさむと、止まっている間はためて、戻ったら追いついて全部届く（非同期）', () => {
+    const s = needExt({ events: [{ tick: 10, type: 'fail', target: 'external', count: 1, duration: 5 }] });
+    const r = simulate(viaQueue, s);
+    expect(r.ticks[14].nodes.q.buffer).toBeCloseTo(300);
+    expect(r.leftInQueue).toBeCloseTo(0);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('キューにたまった分が最後までに送りきれなければ、その分は失敗', () => {
+    const s = needExt({ traffic: { rps: 60, pattern: 'constant', ticks: 16 }, events: [{ tick: 10, type: 'fail', target: 'external', count: 1, duration: 5 }] });
+    const r = simulate(viaQueue, s);
+    expect(r.leftInQueue).toBeGreaterThan(0);
+    expect(r.successRate).toBeLessThan(1);
+  });
+
+  it('Webサーバーとキューから外部サービスにつなげる。外部サービスの先にはつなげない', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), n('q', 'queue', 0, 2), ext, n('db', 'database', 1, 3)], edges: [] };
+    expect(canConnect(b, 'w', 'x').ok).toBe(true);
+    expect(canConnect(b, 'w', 'q').ok).toBe(true);
+    expect(canConnect(b, 'q', 'x').ok).toBe(true);
+    expect(canConnect(b, 'x', 'db').ok).toBe(false);
+  });
+
+  it('外部サービスは消せない', () => {
+    expect(removeNode(direct, 'x')).toBe(direct);
+  });
+});
+
+describe('ステージの読み込み（第4章の項目）', () => {
+  const base = {
+    id: 'x', chapter: 4, title: 't', story: 't',
+    traffic: { rps: 10, pattern: 'constant', ticks: 10 },
+    availableParts: { webserver: 1 },
+    prePlaced: { nodes: [{ id: 'user', type: 'user', x: 1, y: 0 }, { id: 'ext', type: 'external', x: 1, y: 5 }], edges: [] },
+    goals: { successRate: 0.9, needsExternal: true },
+    unlockCard: null,
+    quiz: { question: 'q', choices: ['a', 'b', 'c'], answer: 0, explanation: 'e' },
+  };
+
+  it('slow には capacity が要る', () => {
+    expect(() => parseStage({ ...base, events: [{ tick: 1, type: 'slow', target: 'external', count: 1 }] }, 'x')).toThrow('capacity');
+  });
+
+  it('needsExternal なのに外部サービスが置いてなければエラー', () => {
+    expect(() => parseStage({ ...base, events: [], prePlaced: [] }, 'x')).toThrow('外部サービス');
   });
 });
