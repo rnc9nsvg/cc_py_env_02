@@ -94,6 +94,8 @@ export function BoardView({ board, selection, placing, playback, peak, onCell, o
       {board.nodes.map((n) => {
         const { cx, cy } = center(n.x, n.y);
         const spec = PARTS[n.type];
+        // 外部サービスに名前（配送会社など）があれば、部品の名前の代わりに出す
+        const label = n.name ? [n.name] : spec.label;
         const s = stats?.[n.id];
         const level = s ? loadLevel(s.load, s.down, s.incoming) : 'idle';
         const sel = selection?.kind === 'node' && selection.id === n.id;
@@ -101,8 +103,9 @@ export function BoardView({ board, selection, placing, playback, peak, onCell, o
           <g key={n.id} onClick={interactive ? () => onNode(n.id) : undefined} className={`node lvl-${level}${sel ? ' node-sel' : ''}`}>
             <rect x={cx - NODE / 2} y={cy - NODE / 2} width={NODE} height={NODE} rx={12} className="node-bg" />
             <text x={cx} y={cy - 6} textAnchor="middle" className="node-icon">{spec.icon}</text>
-            {spec.label.map((line, i) => (
-              <text key={i} x={cx} y={cy + 12 + i * 11 - (spec.label.length - 1) * 4} textAnchor="middle" className="node-label">
+            {label.map((line, i) => (
+              <text key={i} x={cx} y={cy + 12 + i * 11 - (label.length - 1) * 4} textAnchor="middle"
+                className={line.length > 4 ? 'node-label node-label-long' : 'node-label'}>
                 {line}
               </text>
             ))}

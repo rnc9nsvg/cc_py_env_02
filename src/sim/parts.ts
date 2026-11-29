@@ -43,7 +43,7 @@ export const PARTS: Record<PartType, PartSpec> = {
     icon: '🖥️',
     role: 'リクエストを処理する',
     short: '100件/秒',
-    behavior: '1秒に100件まで処理する。つないだ先が複数あれば均等に流す。キャッシュとデータベースの両方につないだら、まずキャッシュに聞いて（8割はここにある）、なかった2割だけデータベースに取りにいく。先に何もつながっていなければ、ここで返事をして成功（「データまで届けて成功」の条件があるステージでは失敗）。',
+    behavior: '1秒に100件まで処理する。つなぎ先は「データ側」（データベース・キャッシュ）と「送る側」（外部サービス・キュー・一斉配信）の2つに分かれていて、両方につないだら、両方に全部届ける（注文を保存して、配送会社にも伝える、みたいに）。同じ側に何本もつないだら、手分けして均等に流す。キャッシュとデータベースの両方につないだら、まずキャッシュに聞いて（8割はここにある）、なかった2割だけデータベースに取りにいく。先に何もつながっていなければ、ここで返事をして成功（届け先が決まっているステージでは失敗）。',
     capacity: 100,
     monthlyCost: 10000,
     aws: 'EC2',
@@ -99,6 +99,19 @@ export const PARTS: Record<PartType, PartSpec> = {
     capacity: 1000,
     monthlyCost: 5000,
     aws: 'SQS',
+    gcp: 'Cloud Tasks',
+  },
+  pubsub: {
+    type: 'pubsub',
+    name: '一斉配信（Pub/Sub）',
+    label: ['一斉配信'],
+    icon: '📢',
+    role: '同じものを、つないだ先の全部に1つずつ届ける',
+    short: '全部に届ける',
+    behavior: '1秒に1000件まで受けて、つないだ先の全部に、同じものを1つずつ送る（キューは1件を1か所にしか送らないけど、こっちは全部に送る）。送る側は、相手が何社いても、ここに1回出すだけでいい。ためておく場所はないので、止まっている相手に送った分はそこで失敗。相手の手前にキューをはさめば、止まっている間の分もなくさずに済む。',
+    capacity: 1000,
+    monthlyCost: 5000,
+    aws: 'SNS',
     gcp: 'Pub/Sub',
   },
   external: {
@@ -125,14 +138,21 @@ export const PLACEABLE_PARTS: PlaceablePartType[] = [
   'loadbalancer',
   'cache',
   'queue',
+  'pubsub',
 ];
+
+/** Webサーバーのつなぎ先のうち「データ側」（保存・読み出し） */
+export const DATA_SIDE: PartType[] = ['cache', 'database'];
+/** Webサーバーのつなぎ先のうち「送る側」（よそに伝える） */
+export const SEND_SIDE: PartType[] = ['external', 'queue', 'pubsub'];
 
 /** つないでいい組み合わせ（つなぎ元 → つなぎ先） */
 export const ALLOWED_TARGETS: Record<PartType, PartType[]> = {
   user: ['webserver', 'loadbalancer', 'queue'],
   queue: ['webserver', 'loadbalancer', 'external'],
   loadbalancer: ['webserver'],
-  webserver: ['database', 'cache', 'external', 'queue'],
+  webserver: ['database', 'cache', 'external', 'queue', 'pubsub'],
+  pubsub: ['webserver', 'queue', 'external'],
   cache: [],
   database: [],
   external: [],

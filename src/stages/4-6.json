@@ -1,0 +1,111 @@
+{
+  "id": "4-6",
+  "chapter": 4,
+  "title": "決済会社だけ途中で止まる",
+  "story": "決済会社のシステムが、メンテナンスで5秒だけ止まるらしい。今の作りだと、その間の注文は決済会社に届かずに消えてしまう。配送会社とメール会社は止まらないので、そっちには今までどおり届けたい。",
+  "hint": "一斉配信には、ためておく場所がない。止まる相手の分だけ、相手が戻るまでためておくには？ 置く場所は、その相手のすぐ手前。",
+  "traffic": {
+    "rps": 60,
+    "pattern": "constant",
+    "ticks": 30
+  },
+  "events": [
+    {
+      "tick": 10,
+      "type": "fail",
+      "target": "external",
+      "targetId": "pay",
+      "count": 1,
+      "duration": 5
+    }
+  ],
+  "availableParts": {
+    "webserver": 1,
+    "pubsub": 1,
+    "queue": 3
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "web",
+        "type": "webserver",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "pub",
+        "type": "pubsub",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "ship",
+        "type": "external",
+        "x": 0,
+        "y": 5,
+        "name": "配送会社"
+      },
+      {
+        "id": "pay",
+        "type": "external",
+        "x": 1,
+        "y": 5,
+        "name": "決済会社"
+      },
+      {
+        "id": "mail",
+        "type": "external",
+        "x": 2,
+        "y": 5,
+        "name": "メール会社"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "web"
+      },
+      {
+        "from": "web",
+        "to": "pub"
+      },
+      {
+        "from": "pub",
+        "to": "ship"
+      },
+      {
+        "from": "pub",
+        "to": "pay"
+      },
+      {
+        "from": "pub",
+        "to": "mail"
+      }
+    ]
+  },
+  "goals": {
+    "successRate": 0.95,
+    "destinations": [
+      "ship",
+      "pay",
+      "mail"
+    ]
+  },
+  "unlockCard": null,
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "止まる相手の手前にキューをはさんで、戻ったら届くようにした",
+      "決済会社が止まったら、3社全部に送るのをやめるようにした",
+      "決済会社の代わりに、配送会社に代金を受け取ってもらうようにした"
+    ],
+    "answer": 0,
+    "explanation": "一斉配信で配ったあと、相手ごとにキューをはさむ作りは、実際によく使われる。止まった相手の分だけキューにたまって、戻ったら順番に届く。ほかの相手には今までどおり届くので、1社の不調がほかの会社への連絡に広がらない。"
+  }
+}

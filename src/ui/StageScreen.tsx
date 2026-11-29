@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALLOWED_TARGETS, FIXED_PARTS, PARTS, PLACEABLE_PARTS } from '../sim/parts';
-import { addEdge, addNode, canConnect, countParts, monthlyCost, nodeAt, removeEdge, removeNode } from '../sim/board';
-import { judge, yen, type Judgement } from '../sim/judge';
+import { addEdge, addNode, canConnect, countParts, monthlyCost, nodeAt, nodeName, removeEdge, removeNode } from '../sim/board';
+import { destinationLabel, judge, yen, type Judgement } from '../sim/judge';
 import type { Board, PlaceablePartType, Stage, StageEvent } from '../sim/types';
 import { BoardView, type Selection } from './BoardView';
 import { peakStats, usePlayback } from './usePlayback';
@@ -22,9 +22,10 @@ type Phase = 'edit' | 'running' | 'result' | 'quiz';
 const pct = (v: number) => `${Math.floor(v * 1000) / 10}%`;
 
 /** お題の欄に出す障害イベントの説明 */
-function eventText(ev: StageEvent): string {
-  const name = PARTS[ev.target].name;
-  const who = ev.target === 'external' ? name : `${name}${ev.count}台`;
+function eventText(ev: StageEvent, board: Board): string {
+  const named = ev.targetId !== undefined ? board.nodes.find((n) => n.id === ev.targetId) : undefined;
+  const name = named ? nodeName(named) : PARTS[ev.target].name;
+  const who = named || ev.target === 'external' ? name : `${name}${ev.count}台`;
   if (ev.type === 'slow') {
     const span = ev.duration !== undefined ? `${ev.tick}コマ目から${ev.duration}コマの間` : `${ev.tick}コマ目から`;
     return `${span}、${who}が遅くなる（1秒に${ev.capacity}件まで）`;
@@ -159,7 +160,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   if (message) guide = message;
   else if (placing) guide = `置きたいマスをタップしてね（${PARTS[placing].name}：あと${remaining(placing)}個）`;
   else if (selectedNode) {
-    const name = PARTS[selectedNode.type].name;
+    const name = nodeName(selectedNode);
     const fixed = FIXED_PARTS.includes(selectedNode.type);
     if (ALLOWED_TARGETS[selectedNode.type].length === 0) {
       guide = fixed ? `${name}は終点。最初から置いてある部品なので消せない` : `${name}は終点。消すなら下の「削除」`;
@@ -197,9 +198,12 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
           <li>成功率 {pct(g.successRate)} 以上</li>
           {g.needsData && <li>データまで届けて成功</li>}
           {g.needsExternal && <li>外部サービスまで届けて成功</li>}
+          {g.destinations && (
+            <li>届け先：{g.destinations.map((d) => destinationLabel(d, stage.prePlaced)).join('・')}（全部に届けて成功）</li>
+          )}
           {g.maxMonthlyCost !== undefined && <li>月額 {yen(g.maxMonthlyCost)} 以内</li>}
           {stage.events.map((ev, i) => (
-            <li key={i} className="goal-event">⚠️ {eventText(ev)}</li>
+            <li key={i} className="goal-event">⚠️ {eventText(ev, stage.prePlaced)}</li>
           ))}
         </ul>
       </section>
@@ -238,7 +242,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
                 }}
               >
                 <span className="part-icon">{PARTS[t].icon}</span>
-                <span className="part-name">{PARTS[t].name}</span>
+                <span className="part-name">{PARTS[t].label.join('')}</span>
                 <span className="part-spec">{PARTS[t].short}</span>
                 <span className="part-meta">{PARTS[t].monthlyCost / 10000}万円・のこり{remaining(t)}</span>
               </button>

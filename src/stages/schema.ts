@@ -25,7 +25,9 @@ export function parseBoard(raw: unknown, where: string): Board {
     if (!isNum(n.x) || !isNum(n.y) || n.x < 0 || n.y < 0 || n.x >= GRID_COLS || n.y >= GRID_ROWS) {
       fail(where, `nodes[${i}] の位置 (${n.x}, ${n.y}) が盤面の外`);
     }
-    return { id: n.id as string, type: n.type as PartType, x: n.x as number, y: n.y as number };
+    if (n.name !== undefined && !isStr(n.name)) fail(where, `nodes[${i}].name は文字で書く`);
+    const node = { id: n.id as string, type: n.type as PartType, x: n.x as number, y: n.y as number };
+    return isStr(n.name) ? { ...node, name: n.name as string } : node;
   });
   const ids = new Set<string>();
   const cells = new Set<string>();
@@ -76,6 +78,13 @@ export function parseStage(raw: any, file: string): Stage {
 
   const g = raw.goals;
   if (!isNum(g?.successRate)) fail(where, 'goals.successRate がない');
+  if (g.destinations !== undefined) {
+    if (!Array.isArray(g.destinations) || g.destinations.length === 0 || !g.destinations.every(isStr)) {
+      fail(where, 'goals.destinations は届け先（"data" か外部サービスの id）を1つ以上並べる');
+    }
+    if (g.needsData || g.needsExternal) fail(where, 'goals.destinations と needsData / needsExternal は一緒に書かない');
+    if (new Set(g.destinations).size !== g.destinations.length) fail(where, 'goals.destinations に同じ届け先が2回ある');
+  }
 
   const q = raw.quiz;
   if (!isStr(q?.question) || !Array.isArray(q.choices) || q.choices.length !== 3 || !isNum(q.answer) || !isStr(q.explanation)) {
@@ -91,6 +100,26 @@ export function parseStage(raw: any, file: string): Stage {
   const prePlaced = parseBoard(raw.prePlaced ?? [], where);
   if (g.needsExternal && !prePlaced.nodes.some((n) => n.type === 'external')) {
     fail(where, 'goals.needsExternal のときは prePlaced に外部サービス（external）を置く');
+  }
+  for (const d of g.destinations ?? []) {
+    if (d !== 'data' && !prePlaced.nodes.some((n) => n.id === d && n.type === 'external')) {
+      fail(where, `goals.destinations の「${d}」は "data" か、prePlaced に置いた外部サービスの id にする`);
+    }
+  }
+  for (const [i, ev] of events.entries()) {
+    if (ev.targetId !== undefined && !prePlaced.nodes.some((n) => n.id === ev.targetId && n.type === ev.target)) {
+      fail(where, `events[${i}].targetId「${ev.targetId}」は、prePlaced に置いた ${ev.target} の id にする`);
+    }
+  }
+  // 届け先を決めていないステージ（どこに届いても成功）で、1つのリクエストが2か所に分かれて届くと、成功を2回数えてしまう。
+  // そうなる部品の組み合わせ（一斉配信、またはデータ側と送る側の両方）が使えるなら、届け先を決めてもらう
+  if (!g.needsData && !g.needsExternal && !g.destinations) {
+    const has = (t: PartType) => (parts[t] ?? 0) > 0 || prePlaced.nodes.some((n) => n.type === t);
+    const dataSide = has('database') || has('cache');
+    const sendSide = has('external') || has('queue') || has('pubsub');
+    if (has('pubsub') || (dataSide && sendSide)) {
+      fail(where, '一斉配信や、データ側と送る側の両方の部品が使えるステージでは、goals に届け先（needsData / needsExternal / destinations）を書く');
+    }
   }
 
   return {
