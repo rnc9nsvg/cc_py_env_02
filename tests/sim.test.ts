@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulate, rpsAt } from '../src/sim/simulate';
 import { judge } from '../src/sim/judge';
-import { addEdge, addNode, canConnect, edgeKey, removeNode, withUser } from '../src/sim/board';
+import { addEdge, addNode, canConnect, canRetry, edgeKey, removeNode, setRetry, withUser } from '../src/sim/board';
 import { parseStage } from '../src/stages/schema';
 import type { Board, Stage } from '../src/sim/types';
 
@@ -497,5 +497,145 @@ describe('ステージの読み込み（届け先・名指し・名前）', () =
 
   it('一斉配信が使えるのに届け先を決めていなければエラー（成功を2回数えないように）', () => {
     expect(() => parseStage({ ...base, goals: { successRate: 0.9 } }, 'x')).toThrow('届け先');
+  });
+});
+
+describe('リトライ（断られたらやり直す）', () => {
+  const ship = { ...n('ship', 'external', 1, 5), name: '配送会社' };
+  const board = (retry?: 'immediate' | 'backoff'): Board => ({
+    nodes: [user, n('w', 'webserver'), ship],
+    edges: [e('user', 'w'), retry ? { from: 'w', to: 'ship', retry } : e('w', 'ship')],
+  });
+  const s = (over: Partial<Stage> = {}) =>
+    stage({ traffic: { rps: 60, pattern: 'constant', ticks: 20 }, goals: { successRate: 0.95, destinations: ['ship'] }, retryModes: ['immediate', 'backoff'], ...over });
+  const blip = [{ tick: 5, type: 'fail' as const, target: 'external' as const, count: 1, duration: 1 }];
+
+  it('やり直さなければ、断られた分は失敗', () => {
+    const r = simulate(board(), s({ events: blip }));
+    expect(r.successRate).toBeCloseTo(19 / 20);
+  });
+
+  it('すぐやり直すと、断られた分を次のコマにもう一度送る', () => {
+    const r = simulate(board('immediate'), s({ events: blip }));
+    expect(r.ticks[6].edges[edgeKey('w', 'ship')]).toBeCloseTo(120);
+    expect(r.ticks[6].nodes.ship.incoming).toBeCloseTo(120);
+    // 上限100を超えた20はまた断られて、次のコマでやり直す
+    expect(r.ticks[7].nodes.ship.incoming).toBeCloseTo(80);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('やり直しはWebサーバーの処理量を使わない', () => {
+    const r = simulate(board('immediate'), s({ events: blip }));
+    expect(r.ticks[6].nodes.w.processed).toBeCloseTo(60);
+  });
+
+  it('間をあけてやり直すと、1・2・4コマ後に送る', () => {
+    const down = [{ tick: 5, type: 'fail' as const, target: 'external' as const, count: 1, duration: 3 }];
+    const r = simulate(board('backoff'), s({ traffic: { rps: 10, pattern: 'constant', ticks: 20 }, events: down }));
+    // 5コマ目に断られた10件：6（止まってる）→ 8（戻った）で届く
+    expect(r.ticks[6].nodes.ship.incoming).toBeCloseTo(10 + 10);
+    expect(r.ticks[8].nodes.ship.incoming).toBeCloseTo(10 + 10 + 10);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('3回やり直してもだめなら失敗', () => {
+    const down = [{ tick: 5, type: 'fail' as const, target: 'external' as const, count: 1, duration: 4 }];
+    const r = simulate(board('immediate'), s({ traffic: { rps: 10, pattern: 'constant', ticks: 20 }, events: down }));
+    // 5コマ目の10件は 6・7・8コマ目にやり直すけど、ずっと止まっているので失敗。
+    // 6〜8コマ目の分は、戻った9コマ目のやり直しで届く
+    expect(r.succeeded).toBeCloseTo(190);
+    expect(r.ticks[9].nodes.ship.incoming).toBeCloseTo(10 + 30);
+    expect(r.leftInRetry).toBe(0);
+  });
+
+  it('最後までやり直し待ちだった分は失敗に数える', () => {
+    const down = [{ tick: 18, type: 'fail' as const, target: 'external' as const, count: 1, duration: 1 }];
+    const r = simulate(board('backoff'), s({ traffic: { rps: 10, pattern: 'constant', ticks: 19 }, events: down }));
+    expect(r.leftInRetry).toBeCloseTo(10);
+    expect(r.successRate).toBeCloseTo(18 / 19);
+  });
+
+  it('リトライを設定できるのは、Webサーバー・一斉配信 → 外部サービスの線だけ', () => {
+    const b: Board = {
+      nodes: [user, n('w', 'webserver'), n('q', 'queue', 1, 3), n('db', 'database', 0, 3), ship],
+      edges: [e('user', 'w'), e('w', 'q'), e('q', 'ship'), e('w', 'db')],
+    };
+    expect(canRetry(b, 'q', 'ship')).toBe(false);
+    expect(canRetry(b, 'w', 'db')).toBe(false);
+    expect(canRetry(board(), 'w', 'ship')).toBe(true);
+    expect(setRetry(board(), 'w', 'ship', 'backoff').edges[1].retry).toBe('backoff');
+    expect(setRetry(board('backoff'), 'w', 'ship', null).edges[1].retry).toBeUndefined();
+    expect(setRetry(b, 'q', 'ship', 'immediate')).toBe(b);
+  });
+
+  it('このステージで使えないやり直し方を使ったら、クリアにならない', () => {
+    const j = judge(board('backoff'), s({ retryModes: ['immediate'] }));
+    expect(j.cleared).toBe(false);
+    expect(j.checks.find((c) => c.key === 'parts')?.detail).toContain('間をあけてやり直す');
+  });
+});
+
+describe('レート制限（外部サービスの受け付け上限）', () => {
+  const ship = { ...n('ship', 'external', 1, 5), name: '配送会社', limit: 50 };
+  const s = (over: Partial<Stage> = {}) =>
+    stage({ traffic: { rps: 80, pattern: 'constant', ticks: 10 }, goals: { successRate: 0.95, destinations: ['ship'] }, ...over });
+
+  it('上限を超えた分は断られる', () => {
+    const r = simulate({ nodes: [user, n('w', 'webserver'), ship], edges: [e('user', 'w'), e('w', 'ship')] }, s());
+    expect(r.ticks[0].nodes.ship.processed).toBe(50);
+    expect(r.ticks[0].nodes.ship.dropped).toBe(30);
+  });
+
+  it('キューは上限に合わせて送る', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), n('q', 'queue', 1, 3), ship], edges: [e('user', 'w'), e('w', 'q'), e('q', 'ship')] };
+    const r = simulate(b, s({ traffic: { rps: 40, pattern: 'spike', ticks: 30, spike: { start: 5, duration: 2, rps: 90 } } }));
+    expect(r.ticks[5].nodes.q.processed).toBe(50);
+    expect(r.ticks[5].nodes.ship.dropped).toBe(0);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('遅くなる障害があれば、上限と遅くなったときの量の小さいほうになる', () => {
+    const ev = [{ tick: 0, type: 'slow' as const, target: 'external' as const, count: 1, capacity: 30 }];
+    const r = simulate({ nodes: [user, n('w', 'webserver'), ship], edges: [e('user', 'w'), e('w', 'ship')] }, s({ events: ev }));
+    expect(r.ticks[0].nodes.ship.processed).toBe(30);
+  });
+});
+
+describe('ステージの読み込み（リトライ・上限・考え方カード）', () => {
+  const base = {
+    id: 'x', chapter: 4, title: 't', story: 't',
+    traffic: { rps: 10, pattern: 'constant', ticks: 10 },
+    events: [],
+    availableParts: { webserver: 1 },
+    prePlaced: {
+      nodes: [{ id: 'user', type: 'user', x: 1, y: 0 }, { id: 'w', type: 'webserver', x: 1, y: 2 }, { id: 'ship', type: 'external', x: 1, y: 5, limit: 50 }],
+      edges: [{ from: 'user', to: 'w' }, { from: 'w', to: 'ship', retry: 'immediate' }],
+    },
+    goals: { successRate: 0.9, destinations: ['ship'] },
+    unlockCard: { title: 'リトライ', body: 'b' },
+    retryModes: ['immediate'],
+    quiz: { question: 'q', choices: ['a', 'b', 'c'], answer: 0, explanation: 'e' },
+  };
+
+  it('上限・線のリトライ・部品じゃないカードを読み込める', () => {
+    const st = parseStage(base, 'x');
+    expect(st.prePlaced.nodes.find((x) => x.id === 'ship')?.limit).toBe(50);
+    expect(st.prePlaced.edges[1].retry).toBe('immediate');
+    expect(st.unlockCard?.part).toBeUndefined();
+    expect(st.retryModes).toEqual(['immediate']);
+  });
+
+  it('最初の盤面のリトライが retryModes に入っていなければエラー', () => {
+    expect(() => parseStage({ ...base, retryModes: ['backoff'] }, 'x')).toThrow('retryModes');
+  });
+
+  it('リトライを設定できない線に書いたらエラー', () => {
+    const prePlaced = { ...base.prePlaced, edges: [{ from: 'user', to: 'w', retry: 'immediate' }] };
+    expect(() => parseStage({ ...base, prePlaced }, 'x')).toThrow('リトライを設定できるのは');
+  });
+
+  it('上限は外部サービスにだけ書ける', () => {
+    const prePlaced = { nodes: [{ id: 'user', type: 'user', x: 1, y: 0 }, { id: 'w', type: 'webserver', x: 1, y: 2, limit: 50 }, { id: 'ship', type: 'external', x: 1, y: 5 }], edges: [] };
+    expect(() => parseStage({ ...base, prePlaced }, 'x')).toThrow('limit');
   });
 });

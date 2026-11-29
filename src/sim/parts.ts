@@ -1,4 +1,4 @@
-import type { PartType, PlaceablePartType } from './types';
+import type { PartType, PlaceablePartType, RetryMode } from './types';
 
 export interface PartSpec {
   type: PartType;
@@ -128,6 +128,33 @@ export const PARTS: Record<PartType, PartSpec> = {
     gcp: null,
   },
 };
+
+/** やり直す回数の上限 */
+export const MAX_RETRIES = 3;
+
+/** 1回目・2回目・3回目のやり直しまでに、何コマあけるか */
+export const RETRY_DELAYS: Record<RetryMode, number[]> = {
+  immediate: [1, 1, 1],
+  backoff: [1, 2, 4],
+};
+
+export const RETRY_MODES: RetryMode[] = ['immediate', 'backoff'];
+
+export const RETRY_INFO: Record<RetryMode, { name: string; mark: string; behavior: string }> = {
+  immediate: {
+    name: 'すぐやり直す',
+    mark: '↻すぐ',
+    behavior: '断られたら、次の1秒でもう一度送る。3回までやり直して、だめなら失敗。',
+  },
+  backoff: {
+    name: '間をあけてやり直す',
+    mark: '↻間隔',
+    behavior: '断られたら、1秒・2秒・4秒と、だんだん間をあけてもう一度送る。3回までやり直して、だめなら失敗。',
+  },
+};
+
+/** リトライを設定できる線（つなぎ元。つなぎ先は外部サービスだけ） */
+export const RETRY_FROM: PartType[] = ['webserver', 'pubsub'];
 
 /** 最初から置いてあって、置いたり消したりできない部品 */
 export const FIXED_PARTS: PartType[] = ['user', 'external'];

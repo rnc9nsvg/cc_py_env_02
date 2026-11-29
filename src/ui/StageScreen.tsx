@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ALLOWED_TARGETS, FIXED_PARTS, PARTS, PLACEABLE_PARTS } from '../sim/parts';
-import { addEdge, addNode, canConnect, countParts, monthlyCost, nodeAt, nodeName, removeEdge, removeNode } from '../sim/board';
+import { ALLOWED_TARGETS, FIXED_PARTS, PARTS, PLACEABLE_PARTS, RETRY_INFO } from '../sim/parts';
+import { addEdge, addNode, canConnect, canRetry, countParts, monthlyCost, nodeAt, nodeName, removeEdge, removeNode, setRetry } from '../sim/board';
 import { destinationLabel, judge, yen, type Judgement } from '../sim/judge';
-import type { Board, PlaceablePartType, Stage, StageEvent } from '../sim/types';
+import type { Board, PlaceablePartType, RetryMode, Stage, StageEvent } from '../sim/types';
 import { BoardView, type Selection } from './BoardView';
 import { peakStats, usePlayback } from './usePlayback';
 import { PartCard, PartList, QuizSheet } from './Modals';
@@ -23,7 +23,11 @@ const pct = (v: number) => `${Math.floor(v * 1000) / 10}%`;
 
 /** お題の欄に出す障害イベントの説明 */
 function eventText(ev: StageEvent, board: Board): string {
-  const named = ev.targetId !== undefined ? board.nodes.find((n) => n.id === ev.targetId) : undefined;
+  // 名指しされた部品か、その種類の部品が1つしかなければ、その部品の名前（配送会社など）を出す
+  const sameType = board.nodes.filter((n) => n.type === ev.target);
+  const named = ev.targetId !== undefined
+    ? board.nodes.find((n) => n.id === ev.targetId)
+    : ev.target === 'external' && sameType.length === 1 ? sameType[0] : undefined;
   const name = named ? nodeName(named) : PARTS[ev.target].name;
   const who = named || ev.target === 'external' ? name : `${name}${ev.count}台`;
   if (ev.type === 'slow') {
@@ -155,6 +159,15 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   };
 
   const selectedNode = selection?.kind === 'node' ? board.nodes.find((n) => n.id === selection.id) : undefined;
+  const retryModes = stage.retryModes ?? [];
+  const selectedEdge = selection?.kind === 'edge' ? board.edges.find((e) => e.from === selection.from && e.to === selection.to) : undefined;
+  const retryEditable = selectedEdge !== undefined && retryModes.length > 0 && canRetry(board, selectedEdge.from, selectedEdge.to);
+
+  const onRetry = (mode: RetryMode | null) => {
+    if (!selectedEdge) return;
+    edit(setRetry(board, selectedEdge.from, selectedEdge.to, mode));
+    setMessage(mode ? `「${RETRY_INFO[mode].name}」にしたよ` : 'やり直さないようにしたよ');
+  };
 
   let guide: string;
   if (message) guide = message;
@@ -167,7 +180,9 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
     } else {
       guide = `${name}を選択中。つなぎ先の部品をタップ`;
     }
-  } else if (selection?.kind === 'edge') guide = '線を選択中。消すなら下の「削除」';
+  } else if (selection?.kind === 'edge') {
+    guide = retryEditable ? '線を選択中。断られたときのやり直し方を選ぶか、消すなら「削除」' : '線を選択中。消すなら下の「削除」';
+  }
   else guide = '部品をタップして選ぶ → 別の部品をタップでつながるよ';
 
   const g = stage.goals;
@@ -202,6 +217,9 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
             <li>届け先：{g.destinations.map((d) => destinationLabel(d, stage.prePlaced)).join('・')}（全部に届けて成功）</li>
           )}
           {g.maxMonthlyCost !== undefined && <li>月額 {yen(g.maxMonthlyCost)} 以内</li>}
+          {stage.prePlaced.nodes.filter((n) => n.limit !== undefined).map((n) => (
+            <li key={`limit-${n.id}`} className="goal-event">🚦 {nodeName(n)}は1秒に{n.limit}件まで（超えた分は断られる）</li>
+          ))}
           {stage.events.map((ev, i) => (
             <li key={i} className="goal-event">⚠️ {eventText(ev, stage.prePlaced)}</li>
           ))}
@@ -229,6 +247,16 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
       {phase === 'edit' && (
         <>
           <p className="guide" role="status">{guide}</p>
+          {retryEditable && selectedEdge && (
+            <div className="retry-choice" role="group" aria-label="断られたときのやり直し方">
+              <button className={!selectedEdge.retry ? 'choice active' : 'choice'} onClick={() => onRetry(null)}>やり直さない</button>
+              {retryModes.map((m) => (
+                <button key={m} className={selectedEdge.retry === m ? 'choice active' : 'choice'} onClick={() => onRetry(m)}>
+                  {RETRY_INFO[m].name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="palette" role="toolbar" aria-label="部品パレット">
             {palette.map((t) => (
               <button
@@ -273,6 +301,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
           <p className="result-summary">
             {Math.round(result.sim.total).toLocaleString()}件中 {Math.round(result.sim.succeeded).toLocaleString()}件 成功
             {result.sim.leftInQueue > 0.5 && `（キューに${Math.round(result.sim.leftInQueue)}件残ったまま）`}
+            {result.sim.leftInRetry > 0.5 && `（やり直し待ちのまま${Math.round(result.sim.leftInRetry)}件）`}
           </p>
           <ul className="checks">
             {result.checks.map((c) => (
@@ -296,7 +325,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
         </div>
       )}
 
-      {listOpen && <PartList parts={[...fixedInStage, ...palette]} card={stage.unlockCard} onClose={() => setListOpen(false)} />}
+      {listOpen && <PartList parts={[...fixedInStage, ...palette]} card={stage.unlockCard} retryModes={retryModes} onClose={() => setListOpen(false)} />}
 
       {cardOpen && stage.unlockCard && (
         <PartCard

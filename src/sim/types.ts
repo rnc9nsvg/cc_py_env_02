@@ -8,6 +8,9 @@ export type FixedPartType = 'user' | 'external';
 /** プレイヤーが置ける部品 */
 export type PlaceablePartType = Exclude<PartType, FixedPartType>;
 
+/** 断られたときのやり直し方。immediate：すぐやり直す ／ backoff：間をあけてやり直す */
+export type RetryMode = 'immediate' | 'backoff';
+
 export interface BoardNode {
   id: string;
   type: PartType;
@@ -15,11 +18,15 @@ export interface BoardNode {
   y: number; // 行（0 始まり）
   /** 盤面に出す名前（外部サービスの「配送会社」など）。書かなければ部品の名前 */
   name?: string;
+  /** 外部サービスの受け付け上限（レート制限）。1秒に何件まで。書かなければ部品の処理できる量 */
+  limit?: number;
 }
 
 export interface BoardEdge {
   from: string;
   to: string;
+  /** 断られたときのやり直し方（Webサーバー・一斉配信 → 外部サービスの線だけ）。書かなければやり直さない */
+  retry?: RetryMode;
 }
 
 export interface Board {
@@ -67,8 +74,9 @@ export interface Goals {
   destinations?: string[];
 }
 
+/** 解説カード。part があれば部品のカード、なければ考え方のカード（リトライなど） */
 export interface UnlockCard {
-  part: Exclude<PartType, 'user'>;
+  part?: Exclude<PartType, 'user'>;
   title: string;
   body: string;
 }
@@ -91,6 +99,8 @@ export interface Stage {
   prePlaced: Board;
   goals: Goals;
   unlockCard: UnlockCard | null;
+  /** このステージで線に設定できるやり直し方。書かなければリトライは使えない */
+  retryModes?: RetryMode[];
   hint?: string;
   quiz: Quiz;
 }
@@ -140,5 +150,7 @@ export interface SimResult {
   deliveries: Delivery[];
   /** 最後までキューに残って処理されなかった量 */
   leftInQueue: number;
+  /** 最後までやり直し待ちのままだった量 */
+  leftInRetry: number;
   monthlyCost: number;
 }

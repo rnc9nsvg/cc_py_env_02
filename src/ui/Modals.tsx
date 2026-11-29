@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { ALLOWED_TARGETS, PARTS } from '../sim/parts';
-import type { PartType, Quiz, UnlockCard } from '../sim/types';
+import { ALLOWED_TARGETS, MAX_RETRIES, PARTS, RETRY_INFO } from '../sim/parts';
+import type { PartType, Quiz, RetryMode, UnlockCard } from '../sim/types';
 
 export function PartCard({ card, onClose }: { card: UnlockCard; onClose: () => void }) {
+  // part がないカードは、部品ではなく考え方（リトライなど）のカード
+  if (!card.part) {
+    return (
+      <div className="overlay" role="dialog" aria-modal="true" aria-label={`新しい考え方：${card.title}`} onClick={onClose}>
+        <div className="sheet card" onClick={(e) => e.stopPropagation()}>
+          <p className="card-kicker">新しい考え方</p>
+          <h2><span className="card-icon">💡</span>{card.title}</h2>
+          <p>{card.body}</p>
+          <button className="primary wide" onClick={onClose}>わかった</button>
+        </div>
+      </div>
+    );
+  }
   const spec = PARTS[card.part];
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={`新しい部品：${card.title}`} onClick={onClose}>
@@ -25,7 +38,7 @@ export function PartCard({ card, onClose }: { card: UnlockCard; onClose: () => v
 }
 
 /** そのステージで使える部品の性能を、いつでも見返せる一覧 */
-export function PartList({ parts, card, onClose }: { parts: PartType[]; card: UnlockCard | null; onClose: () => void }) {
+export function PartList({ parts, card, retryModes, onClose }: { parts: PartType[]; card: UnlockCard | null; retryModes: RetryMode[]; onClose: () => void }) {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="部品の一覧" onClick={onClose}>
       <div className="sheet card part-list" onClick={(e) => e.stopPropagation()}>
@@ -60,6 +73,23 @@ export function PartList({ parts, card, onClose }: { parts: PartType[]; card: Un
               </li>
             );
           })}
+          {retryModes.length > 0 && (
+            <li className="part-entry">
+              <h3>
+                <span className="card-icon">↻</span>
+                リトライ（線の設定）
+                {card && !card.part && card.title.includes('リトライ') && <span className="new-badge">NEW</span>}
+              </h3>
+              <p className="part-role">相手に断られたときに、もう一度送る。部品じゃないのでお金はかからない</p>
+              <dl className="card-spec">
+                <div><dt>設定できる線</dt><dd>Webサーバー・一斉配信 → 外部サービスの線。線をタップして選ぶ</dd></div>
+                {retryModes.map((m) => (
+                  <div key={m}><dt>{RETRY_INFO[m].name}</dt><dd>{RETRY_INFO[m].behavior}</dd></div>
+                ))}
+                <div><dt>やり直す回数</dt><dd>{MAX_RETRIES}回まで。最後までやり直し待ちだった分も失敗</dd></div>
+              </dl>
+            </li>
+          )}
         </ul>
         <button className="primary wide" onClick={onClose}>閉じる</button>
       </div>

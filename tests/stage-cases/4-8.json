@@ -1,0 +1,11 @@
+{
+  "solutions": [
+    {"note": "Webサーバー→キュー→配送会社", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "q", "type": "queue", "x": 1, "y": 4}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社", "limit": 50}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "q"}, {"from": "q", "to": "ship"}]}
+  ],
+  "bad": [
+    {"note": "直接送る（上限を超えた分が断られる）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社", "limit": 50}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship"}]},
+    {"note": "直接送って、すぐやり直す（超えている量は減らない）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社", "limit": 50}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship", "retry": "immediate"}]},
+    {"note": "間をあけてやり直す（このステージではまだ使えない）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社", "limit": 50}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship", "retry": "backoff"}]},
+    {"note": "キューをWebサーバーの手前に置いた", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "q", "type": "queue", "x": 1, "y": 1}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社", "limit": 50}], "edges": [{"from": "user", "to": "q"}, {"from": "q", "to": "w1"}, {"from": "w1", "to": "ship"}]}
+  ]
+}

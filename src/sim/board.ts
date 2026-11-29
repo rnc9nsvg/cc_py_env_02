@@ -1,6 +1,6 @@
 // 盤面の操作（置く・つなぐ・消す）。すべて新しい Board を返す純粋関数。
-import { ALLOWED_TARGETS, DATA_SIDE, FIXED_PARTS, PARTS, SEND_SIDE } from './parts';
-import type { Board, BoardNode, PlaceablePartType, PartType } from './types';
+import { ALLOWED_TARGETS, DATA_SIDE, FIXED_PARTS, PARTS, RETRY_FROM, SEND_SIDE } from './parts';
+import type { Board, BoardNode, PlaceablePartType, PartType, RetryMode } from './types';
 
 export const GRID_COLS = 4;
 export const GRID_ROWS = 6;
@@ -146,4 +146,25 @@ export function withUser(board: Board): Board {
   if (board.nodes.some((n) => n.type === 'user')) return board;
   const spot = nodeAt(board, 1, 0) ? { x: 0, y: 0 } : { x: 1, y: 0 };
   return { ...board, nodes: [{ id: USER_ID, type: 'user', ...spot }, ...board.nodes] };
+}
+
+/** この線にリトライを設定できるか（Webサーバー・一斉配信 → 外部サービスの線だけ） */
+export function canRetry(board: Board, from: string, to: string): boolean {
+  const a = board.nodes.find((n) => n.id === from);
+  const b = board.nodes.find((n) => n.id === to);
+  if (!a || !b || !board.edges.some((e) => e.from === from && e.to === to)) return false;
+  return RETRY_FROM.includes(a.type) && b.type === 'external';
+}
+
+/** 線のやり直し方を変える。mode が null ならやり直さない */
+export function setRetry(board: Board, from: string, to: string, mode: RetryMode | null): Board {
+  if (!canRetry(board, from, to)) return board;
+  return {
+    ...board,
+    edges: board.edges.map((e) => {
+      if (e.from !== from || e.to !== to) return e;
+      const { retry: _old, ...rest } = e;
+      return mode ? { ...rest, retry: mode } : rest;
+    }),
+  };
 }

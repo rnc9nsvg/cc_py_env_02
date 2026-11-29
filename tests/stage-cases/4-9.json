@@ -1,0 +1,9 @@
+{
+  "solutions": [
+    {"note": "間をあけてやり直す", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "web", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "web"}, {"from": "web", "to": "ship", "retry": "backoff"}]}
+  ],
+  "bad": [
+    {"note": "やり直さない", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "web", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "web"}, {"from": "web", "to": "ship"}]},
+    {"note": "すぐやり直す（最初の構成と同じ）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "web", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 1, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "web"}, {"from": "web", "to": "ship", "retry": "immediate"}]}
+  ]
+}

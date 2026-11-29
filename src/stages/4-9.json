@@ -1,0 +1,79 @@
+{
+  "id": "4-9",
+  "chapter": 4,
+  "title": "やり直したら、もっと詰まった",
+  "story": "配送会社のシステムが5秒だけ止まった。断られたらすぐやり直すようにしてあるのに、注文がたくさん消えた。配送会社からは「戻った瞬間に、どっと押し寄せてきた」と言われた。",
+  "hint": "実行して、配送会社が戻った瞬間を見てみよう。線をタップすると、やり直し方を変えられるよ。",
+  "traffic": {
+    "rps": 60,
+    "pattern": "constant",
+    "ticks": 30
+  },
+  "events": [
+    {
+      "tick": 10,
+      "type": "fail",
+      "target": "external",
+      "count": 1,
+      "duration": 5
+    }
+  ],
+  "availableParts": {
+    "webserver": 1
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "web",
+        "type": "webserver",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "ship",
+        "type": "external",
+        "x": 1,
+        "y": 5,
+        "name": "配送会社"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "web"
+      },
+      {
+        "from": "web",
+        "to": "ship",
+        "retry": "immediate"
+      }
+    ]
+  },
+  "goals": {
+    "successRate": 0.95,
+    "destinations": [
+      "ship"
+    ]
+  },
+  "unlockCard": null,
+  "retryModes": [
+    "immediate",
+    "backoff"
+  ],
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "やり直す間隔をだんだんあけて、相手が戻った瞬間に押し寄せないようにした",
+      "やり直す回数を増やして、受け付けてもらえるまで何度でも送るようにした",
+      "やり直しをやめて、断られた注文はあきらめるようにした"
+    ],
+    "answer": 0,
+    "explanation": "断られてすぐやり直すと、止まっている間はやり直しも全部断られて、回数を使い切ってしまう。しかも相手が戻った瞬間に、たまったやり直しが一度に押し寄せて、また断られる。1秒・2秒・4秒と、だんだん間をあけてやり直すやり方を「バックオフ」という。相手が立ち直る時間をつくれるので、やり直しが成功しやすくなる。"
+  }
+}

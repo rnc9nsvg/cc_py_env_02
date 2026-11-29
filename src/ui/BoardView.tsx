@@ -1,5 +1,5 @@
 // 盤面を SVG で描く。タップ（クリック）だけで操作する。ドラッグは使わない。
-import { PARTS } from '../sim/parts';
+import { PARTS, RETRY_INFO } from '../sim/parts';
 import { GRID_COLS, GRID_ROWS, edgeKey } from '../sim/board';
 import type { Board, NodeTickStat, TickResult } from '../sim/types';
 import { loadLevel, planDots } from './dots';
@@ -87,6 +87,9 @@ export function BoardView({ board, selection, placing, playback, peak, onCell, o
           <g key={edgeKey(e.from, e.to)} onClick={interactive ? () => onEdge(e.from, e.to) : undefined} className="edge">
             <line {...g} className="edge-hit" />
             <line {...g} className={sel ? 'edge-line edge-sel' : 'edge-line'} markerEnd={sel ? 'url(#arrow-sel)' : 'url(#arrow)'} />
+            {e.retry && (
+              <text x={(g.x1 + g.x2) / 2 + 6} y={(g.y1 + g.y2) / 2 + 4} className="edge-retry">{RETRY_INFO[e.retry].mark}</text>
+            )}
           </g>
         );
       })}
@@ -110,6 +113,9 @@ export function BoardView({ board, selection, placing, playback, peak, onCell, o
               </text>
             ))}
             {s?.down && <text x={cx + NODE / 2 - 8} y={cy - NODE / 2 + 14} textAnchor="middle" className="node-down">✖</text>}
+            {n.limit !== undefined && !(s?.buffer) && (
+              <text x={cx} y={cy + NODE / 2 - 3} textAnchor="middle" className="node-limit">{n.limit}件/秒まで</text>
+            )}
             {s?.buffer !== undefined && s.buffer > 0.5 && (
               <text x={cx} y={cy + NODE / 2 - 3} textAnchor="middle" className="node-buffer">{Math.round(s.buffer)}件待ち</text>
             )}
