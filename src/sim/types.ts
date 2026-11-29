@@ -1,6 +1,6 @@
 // シミュレーションで使う型。UI には依存しない。
 
-export type PartType = 'user' | 'webserver' | 'database' | 'loadbalancer' | 'cache' | 'queue' | 'pubsub' | 'external';
+export type PartType = 'user' | 'webserver' | 'database' | 'replica' | 'loadbalancer' | 'cache' | 'queue' | 'pubsub' | 'external';
 
 /** 最初から盤面に置いてあり、プレイヤーは置いたり消したりできない部品 */
 export type FixedPartType = 'user' | 'external';
@@ -40,6 +40,8 @@ export interface Traffic {
   ticks: number;
   /** pattern が spike のとき：start コマ目から duration コマの間だけ rps が spike.rps になる */
   spike?: { start: number; duration: number; rps: number };
+  /** リクエストのうち「書く」の割合（0〜1）。残りは「読む」。書かなければ 0（全部「読む」として今までどおり計算） */
+  writeRatio?: number;
 }
 
 export interface StageEvent {

@@ -56,11 +56,24 @@ export const PARTS: Record<PartType, PartSpec> = {
     icon: '🗄️',
     role: 'データを保存する',
     short: '150件/秒',
-    behavior: '1秒に150件まで受け止める。ここまで届けば成功。データベースの先には何もつなげない（終点）。',
+    behavior: '1秒に150件まで受け止める。ここまで届けば成功。「書く」は必ずここ（本体）に届ける。先につなげるのは、リードレプリカへのコピーの線だけ。',
     capacity: 150,
     monthlyCost: 30000,
     aws: 'RDS',
     gcp: 'Cloud SQL',
+  },
+  replica: {
+    type: 'replica',
+    name: 'リードレプリカ',
+    label: ['リード', 'レプリカ'],
+    icon: '📖',
+    role: 'データベースのコピー。読むだけを引き受ける',
+    short: '読む150件/秒',
+    behavior: 'データベース（本体）のコピー。1秒に150件まで「読む」を引き受ける。「書く」は受け付けないので、Webサーバーは本体にもつなぐ。データベースからこの部品へコピーの線をつないで、はじめて中身が入る（つないでいないと、読んでも見つからずに失敗）。Webサーバーがリードレプリカにつながっていたら、読むのは全部こっちに送る（キャッシュがあれば、キャッシュになかった分だけ）。',
+    capacity: 150,
+    monthlyCost: 30000,
+    aws: 'RDS リードレプリカ',
+    gcp: 'Cloud SQL リードレプリカ',
   },
   loadbalancer: {
     type: 'loadbalancer',
@@ -162,6 +175,7 @@ export const FIXED_PARTS: PartType[] = ['user', 'external'];
 export const PLACEABLE_PARTS: PlaceablePartType[] = [
   'webserver',
   'database',
+  'replica',
   'loadbalancer',
   'cache',
   'queue',
@@ -169,7 +183,7 @@ export const PLACEABLE_PARTS: PlaceablePartType[] = [
 ];
 
 /** Webサーバーのつなぎ先のうち「データ側」（保存・読み出し） */
-export const DATA_SIDE: PartType[] = ['cache', 'database'];
+export const DATA_SIDE: PartType[] = ['cache', 'database', 'replica'];
 /** Webサーバーのつなぎ先のうち「送る側」（よそに伝える） */
 export const SEND_SIDE: PartType[] = ['external', 'queue', 'pubsub'];
 
@@ -178,9 +192,10 @@ export const ALLOWED_TARGETS: Record<PartType, PartType[]> = {
   user: ['webserver', 'loadbalancer', 'queue'],
   queue: ['webserver', 'loadbalancer', 'external'],
   loadbalancer: ['webserver'],
-  webserver: ['database', 'cache', 'external', 'queue', 'pubsub'],
+  webserver: ['database', 'replica', 'cache', 'external', 'queue', 'pubsub'],
   pubsub: ['webserver', 'queue', 'external'],
   cache: [],
-  database: [],
+  database: ['replica'],
+  replica: [],
   external: [],
 };

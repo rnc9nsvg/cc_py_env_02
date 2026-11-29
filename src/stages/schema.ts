@@ -68,6 +68,9 @@ export function parseStage(raw: any, file: string): Stage {
   const t = raw.traffic;
   if (!isNum(t?.rps) || !isNum(t?.ticks) || t.ticks <= 0) fail(where, 'traffic の rps / ticks がおかしい');
   if (t.pattern !== 'constant' && t.pattern !== 'spike') fail(where, 'traffic.pattern は constant か spike');
+  if (t.writeRatio !== undefined && (!isNum(t.writeRatio) || t.writeRatio < 0 || t.writeRatio > 1)) {
+    fail(where, 'traffic.writeRatio（書くの割合）は0〜1の数');
+  }
   if (t.pattern === 'spike' && (!isNum(t.spike?.start) || !isNum(t.spike?.duration) || !isNum(t.spike?.rps))) {
     fail(where, 'spike のときは traffic.spike に start / duration / rps を書く');
   }
@@ -134,7 +137,7 @@ export function parseStage(raw: any, file: string): Stage {
   // そうなる部品の組み合わせ（一斉配信、またはデータ側と送る側の両方）が使えるなら、届け先を決めてもらう
   if (!g.needsData && !g.needsExternal && !g.destinations) {
     const has = (t: PartType) => (parts[t] ?? 0) > 0 || prePlaced.nodes.some((n) => n.type === t);
-    const dataSide = has('database') || has('cache');
+    const dataSide = has('database') || has('cache') || has('replica');
     const sendSide = has('external') || has('queue') || has('pubsub');
     if (has('pubsub') || (dataSide && sendSide)) {
       fail(where, '一斉配信や、データ側と送る側の両方の部品が使えるステージでは、goals に届け先（needsData / needsExternal / destinations）を書く');

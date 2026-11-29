@@ -639,3 +639,76 @@ describe('ステージの読み込み（リトライ・上限・考え方カー�
     expect(() => parseStage({ ...base, prePlaced }, 'x')).toThrow('limit');
   });
 });
+
+describe('リードレプリカ（読むのと書くのを分ける）', () => {
+  const need = (writeRatio: number, rps = 100) =>
+    stage({ traffic: { rps, pattern: 'constant', ticks: 10, writeRatio }, goals: { successRate: 0.95, needsData: true } });
+  const db = n('db', 'database', 0, 4);
+  const rp = n('rp', 'replica', 2, 4);
+  const full: Board = {
+    nodes: [user, n('w', 'webserver'), db, rp],
+    edges: [e('user', 'w'), e('w', 'db'), e('w', 'rp'), e('db', 'rp')],
+  };
+
+  it('書くのは本体へ、読むのはリードレプリカへ', () => {
+    const r = simulate(full, need(0.2));
+    expect(r.ticks[0].nodes.db.incoming).toBeCloseTo(20);
+    expect(r.ticks[0].nodes.rp.incoming).toBeCloseTo(80);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('コピーの線には、本体が受け付けた「書く」の量が流れる（レプリカの処理量は使わない）', () => {
+    const r = simulate(full, need(0.2));
+    expect(r.ticks[0].edges[edgeKey('db', 'rp')]).toBeCloseTo(20);
+    expect(r.ticks[0].nodes.rp.load).toBeCloseTo(80 / 150);
+  });
+
+  it('コピーの線がなければ、リードレプリカは空なので読んでも失敗', () => {
+    const b: Board = { ...full, edges: [e('user', 'w'), e('w', 'db'), e('w', 'rp')] };
+    const r = simulate(b, need(0.2));
+    expect(r.ticks[0].nodes.rp.deadEnd).toBeCloseTo(80);
+    expect(r.successRate).toBeCloseTo(0.2);
+  });
+
+  it('本体につないでいなければ、書くのは行き先がなくて失敗', () => {
+    const b: Board = { ...full, edges: [e('user', 'w'), e('w', 'rp'), e('db', 'rp')] };
+    const r = simulate(b, need(0.2));
+    expect(r.ticks[0].nodes.w.deadEnd).toBeCloseTo(20);
+    expect(r.successRate).toBeCloseTo(0.8);
+  });
+
+  it('キャッシュもあれば、読むのの8割はキャッシュ、残りがリードレプリカへ', () => {
+    const b: Board = {
+      nodes: [...full.nodes, n('c', 'cache', 1, 4)],
+      edges: [...full.edges, e('w', 'c')],
+    };
+    const r = simulate(b, need(0.5));
+    expect(r.ticks[0].nodes.db.incoming).toBeCloseTo(50);
+    expect(r.ticks[0].nodes.c.incoming).toBeCloseTo(40);
+    expect(r.ticks[0].nodes.rp.incoming).toBeCloseTo(10);
+  });
+
+  it('リードレプリカがなければ、読むのも本体へ（今までどおり）', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), db], edges: [e('user', 'w'), e('w', 'db')] };
+    expect(simulate(b, need(0.2)).ticks[0].nodes.db.incoming).toBeCloseTo(100);
+  });
+
+  it('つなげるのは Webサーバー → レプリカ と データベース → レプリカ。レプリカの先にはつなげない', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), db, rp, n('c', 'cache', 1, 4)], edges: [] };
+    expect(canConnect(b, 'w', 'rp').ok).toBe(true);
+    expect(canConnect(b, 'db', 'rp').ok).toBe(true);
+    expect(canConnect(b, 'rp', 'db').ok).toBe(false);
+    expect(canConnect(b, 'db', 'c').ok).toBe(false);
+  });
+
+  it('書くの割合は0〜1で書く', () => {
+    const base = {
+      id: 'x', chapter: 1, title: 't', story: 't', events: [],
+      traffic: { rps: 10, pattern: 'constant', ticks: 10, writeRatio: 1.5 },
+      availableParts: { webserver: 1, database: 1, replica: 1 },
+      prePlaced: [], goals: { successRate: 0.9, needsData: true }, unlockCard: null,
+      quiz: { question: 'q', choices: ['a', 'b', 'c'], answer: 0, explanation: 'e' },
+    };
+    expect(() => parseStage(base, 'x')).toThrow('writeRatio');
+  });
+});

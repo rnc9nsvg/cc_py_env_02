@@ -1,0 +1,101 @@
+{
+  "id": "3-4",
+  "chapter": 3,
+  "title": "レプリカを足したのに、注文が消える",
+  "story": "データベースが詰まっていたので、リードレプリカを足した。見るだけのページは速くなったけど、注文の2割くらいが記録されずに消えているらしい。リクエストのうち8割が「読む」、2割が「書く」。",
+  "hint": "実行して、どこで失敗しているか見てみよう。「書く」は、どの部品が受け付けられるんだっけ？",
+  "traffic": {
+    "rps": 160,
+    "pattern": "constant",
+    "ticks": 20,
+    "writeRatio": 0.2
+  },
+  "events": [],
+  "availableParts": {
+    "webserver": 2,
+    "loadbalancer": 1,
+    "database": 1,
+    "replica": 1
+  },
+  "prePlaced": {
+    "nodes": [
+      {
+        "id": "user",
+        "type": "user",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "lb",
+        "type": "loadbalancer",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "web1",
+        "type": "webserver",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "web2",
+        "type": "webserver",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "db",
+        "type": "database",
+        "x": 0,
+        "y": 4
+      },
+      {
+        "id": "replica",
+        "type": "replica",
+        "x": 2,
+        "y": 4
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "lb"
+      },
+      {
+        "from": "lb",
+        "to": "web1"
+      },
+      {
+        "from": "lb",
+        "to": "web2"
+      },
+      {
+        "from": "web1",
+        "to": "replica"
+      },
+      {
+        "from": "web2",
+        "to": "replica"
+      },
+      {
+        "from": "db",
+        "to": "replica"
+      }
+    ]
+  },
+  "goals": {
+    "successRate": 0.95,
+    "needsData": true
+  },
+  "unlockCard": null,
+  "quiz": {
+    "question": "この構成をひとことで言うと？",
+    "choices": [
+      "読むのはリードレプリカ、書くのは本体と、行き先を分けた",
+      "リードレプリカを増やして、書くのも読むのもコピーで受け付けるようにした",
+      "書くのをやめて、読むだけのシステムにした"
+    ],
+    "answer": 0,
+    "explanation": "リードレプリカは読むだけ用のコピーなので、書き込みは受け付けない。Webサーバーは「読む」はレプリカへ、「書く」は本体へと、行き先を分けて送る必要がある。構成図でレプリカを見たら、本体にも線がつながっているかを確かめよう。"
+  }
+}
