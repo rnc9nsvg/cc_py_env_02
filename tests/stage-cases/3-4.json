@@ -1,0 +1,9 @@
+{
+  "solutions": [
+    {"note": "両方のWebサーバーを本体にもつなぐ", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "lb", "type": "loadbalancer", "x": 1, "y": 1}, {"id": "web1", "type": "webserver", "x": 0, "y": 2}, {"id": "web2", "type": "webserver", "x": 2, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}, {"id": "replica", "type": "replica", "x": 2, "y": 4}], "edges": [{"from": "user", "to": "lb"}, {"from": "lb", "to": "web1"}, {"from": "lb", "to": "web2"}, {"from": "web1", "to": "replica"}, {"from": "web2", "to": "replica"}, {"from": "db", "to": "replica"}, {"from": "web1", "to": "db"}, {"from": "web2", "to": "db"}]}
+  ],
+  "bad": [
+    {"note": "片方のWebサーバーだけ本体につないだ", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "lb", "type": "loadbalancer", "x": 1, "y": 1}, {"id": "web1", "type": "webserver", "x": 0, "y": 2}, {"id": "web2", "type": "webserver", "x": 2, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}, {"id": "replica", "type": "replica", "x": 2, "y": 4}], "edges": [{"from": "user", "to": "lb"}, {"from": "lb", "to": "web1"}, {"from": "lb", "to": "web2"}, {"from": "web1", "to": "replica"}, {"from": "web2", "to": "replica"}, {"from": "db", "to": "replica"}, {"from": "web1", "to": "db"}]},
+    {"note": "リードレプリカを消して、本体だけにつないだ", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "lb", "type": "loadbalancer", "x": 1, "y": 1}, {"id": "web1", "type": "webserver", "x": 0, "y": 2}, {"id": "web2", "type": "webserver", "x": 2, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}], "edges": [{"from": "user", "to": "lb"}, {"from": "lb", "to": "web1"}, {"from": "lb", "to": "web2"}, {"from": "web1", "to": "db"}, {"from": "web2", "to": "db"}]}
+  ]
+}

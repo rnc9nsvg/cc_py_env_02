@@ -210,6 +210,9 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
         )}
         <ul className="goals">
           <li>ユーザー {stage.traffic.rps} rps{stage.traffic.pattern === 'spike' && stage.traffic.spike ? `（${stage.traffic.spike.start}コマ目から${stage.traffic.spike.duration}コマだけ ${stage.traffic.spike.rps} rps）` : ''}</li>
+          {stage.traffic.writeRatio !== undefined && (
+            <li>読む {Math.round((1 - stage.traffic.writeRatio) * 100)}%・書く {Math.round(stage.traffic.writeRatio * 100)}%</li>
+          )}
           <li>成功率 {pct(g.successRate)} 以上</li>
           {g.needsData && <li>データまで届けて成功</li>}
           {g.needsExternal && <li>外部サービスまで届けて成功</li>}

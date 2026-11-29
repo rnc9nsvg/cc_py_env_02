@@ -13,6 +13,11 @@
 //   データベースにつながっていなければ、その 20% はデータが見つからず失敗
 // - 一斉配信（Pub/Sub）は、つないだ先の全部に同じ量を流す（コピー）。ためる場所はない
 // - キャッシュ・データベース・外部サービスは終点。届け先に入っていれば成功、入っていなければ失敗
+// - リクエストは「読む」と「書く」に分かれる（traffic.writeRatio。書かなければ全部「読む」）
+//   書く → データベース（本体）だけ。本体につながっていなければ失敗
+//   読む → キャッシュがあれば8割はキャッシュ。残りは、リードレプリカがあればレプリカへ、なければ本体へ
+// - リードレプリカは、データベースからコピーの線がつながっていなければ中身がないので、届いた分は失敗。
+//   コピーの線には、本体が受け付けた「書く」の量を点として流す（コピーはレプリカの処理量を使わない）
 // - 届け先が複数あるステージでは、届け先ごとに届いた量を数えて、いちばん少ないものを成功の量にする（ざっくりした計算）
 // - 障害イベント：fail は止まる、slow は処理できる量が減る。duration があれば、そのコマ数で元に戻る
 // - キューはためておいて、後ろの部品がこのコマにまだ受け取れる量だけ流す。上限を超えたら失敗
@@ -40,7 +45,7 @@ export function requiredDestinations(goals: Goals): string[] {
 
 /** 終点に届いたとき、どの届け先に数えられるか */
 function destinationKeys(node: BoardNode): string[] {
-  if (node.type === 'database' || node.type === 'cache') return ['data', 'any'];
+  if (node.type === 'database' || node.type === 'cache' || node.type === 'replica') return ['data', 'any'];
   if (node.type === 'external') return ['external', node.id, 'any'];
   return ['any'];
 }
@@ -126,6 +131,9 @@ export function simulate(board: Board, stage: Stage): SimResult {
   const byId = new Map(board.nodes.map((n) => [n.id, n]));
   const effects = pickEffects(board, stage);
   const required = requiredDestinations(stage.goals);
+  const writeRatio = stage.traffic.writeRatio ?? 0;
+  // コピー元（データベース）とつながっているリードレプリカ
+  const copied = new Set(board.edges.filter((e) => byId.get(e.from)?.type === 'database').map((e) => e.to));
   const delivered = new Map<string, number>(required.map((k) => [k, 0]));
   const deliveredAfter = new Map<string, number>(required.map((k) => [k, 0]));
   const firstEventTick = stage.events.length
@@ -168,6 +176,8 @@ export function simulate(board: Board, stage: Stage): SimResult {
     };
 
     const edges: Record<string, number> = {};
+    // データベースに届いた「書く」の量（コピーの線に流す量を決めるのに使う）
+    const writesIn = new Map<string, number>();
     const nodes: Record<string, NodeTickStat> = {};
     const generated = rpsAt(stage, t);
     const tickDelivered = new Map<string, number>(required.map((k) => [k, 0]));
@@ -261,19 +271,28 @@ export function simulate(board: Board, stage: Stage): SimResult {
             arrive(n, stat.processed, stat);
             break;
           }
-          // データ側：キャッシュがあれば8割をキャッシュ、なかった2割をデータベースへ
+          // データ側：書くのは本体へ。読むのは、キャッシュがあれば8割をキャッシュ、残りをレプリカ（なければ本体）へ
           if (dataKids.length > 0) {
             const caches = dataKids.filter((k) => typeOf(k) === 'cache');
             const dbs = dataKids.filter((k) => typeOf(k) === 'database');
-            if (caches.length === 0) {
-              send(n.id, stat.processed, dbs);
-            } else {
-              const hits = stat.processed * CACHE_HIT_RATE;
-              const misses = stat.processed - hits;
-              send(n.id, hits, caches);
-              if (dbs.length === 0) stat.deadEnd += misses;
-              else send(n.id, misses, dbs);
+            const replicas = dataKids.filter((k) => typeOf(k) === 'replica');
+            const writes = stat.processed * writeRatio;
+            let reads = stat.processed - writes;
+            if (writes > 0) {
+              if (dbs.length === 0) stat.deadEnd += writes;
+              else {
+                send(n.id, writes, dbs);
+                for (const d of dbs) writesIn.set(d, (writesIn.get(d) ?? 0) + writes / dbs.length);
+              }
             }
+            if (caches.length > 0) {
+              const hits = reads * CACHE_HIT_RATE;
+              send(n.id, hits, caches);
+              reads -= hits;
+            }
+            const readTargets = replicas.length > 0 ? replicas : dbs;
+            if (readTargets.length === 0) stat.deadEnd += reads;
+            else send(n.id, reads, readTargets);
           }
           // 送る側：データ側とは別に、全部を流す
           if (sendKids.length > 0) send(n.id, stat.processed, sendKids);
@@ -295,6 +314,20 @@ export function simulate(board: Board, stage: Stage): SimResult {
           stat.dropped = incoming - stat.processed;
           stat.load = loadOf(incoming, cap);
           arrive(n, stat.processed, stat);
+          // データベースは、受け付けた「書く」をリードレプリカにコピーする（点を流すだけで、レプリカの処理量は使わない）
+          if (n.type === 'database' && incoming > 0) {
+            const copiedWrites = stat.processed * ((writesIn.get(n.id) ?? 0) / incoming);
+            for (const k of kids) if (copiedWrites > 0) edges[edgeKey(n.id, k)] = (edges[edgeKey(n.id, k)] ?? 0) + copiedWrites;
+          }
+          break;
+        }
+        case 'replica': {
+          stat.processed = Math.min(incoming, cap);
+          stat.dropped = incoming - stat.processed;
+          stat.load = loadOf(incoming, cap);
+          // コピー元がなければ中身が空なので、読んでも見つからずに失敗
+          if (!copied.has(n.id)) stat.deadEnd += stat.processed;
+          else arrive(n, stat.processed, stat);
           break;
         }
         case 'queue': {
