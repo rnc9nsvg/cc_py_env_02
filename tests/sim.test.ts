@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulate, rpsAt } from '../src/sim/simulate';
 import { judge } from '../src/sim/judge';
-import { addEdge, addNode, canConnect, removeNode, withUser } from '../src/sim/board';
+import { addEdge, addNode, canConnect, edgeKey, removeNode, withUser } from '../src/sim/board';
 import type { Board, Stage } from '../src/sim/types';
 
 function stage(over: Partial<Stage> = {}): Stage {
@@ -96,21 +96,49 @@ describe('ロードバランサー', () => {
   });
 });
 
-describe('キャッシュ', () => {
-  it('80%をキャッシュで返し、20%だけDBへ流す', () => {
+describe('キャッシュ（キャッシュアサイド）', () => {
+  const need = stage({ goals: { successRate: 0.9, needsData: true } });
+
+  it('Webがキャッシュとデータベースの両方につながっていたら、8割をキャッシュ、2割をデータベースに取りにいく', () => {
     const b = {
-      nodes: [user, n('w', 'webserver'), n('c', 'cache', 0, 2), n('db', 'database', 0, 3)],
-      edges: [e('user', 'w'), e('w', 'c'), e('c', 'db')],
+      nodes: [user, n('w', 'webserver'), n('c', 'cache', 0, 2), n('db', 'database', 1, 2)],
+      edges: [e('user', 'w'), e('w', 'c'), e('w', 'db')],
     };
-    const r = simulate(b, stage({ goals: { successRate: 0.9, needsData: true } }));
+    const r = simulate(b, need);
+    expect(r.ticks[0].nodes.c.incoming).toBeCloseTo(80);
     expect(r.ticks[0].nodes.db.incoming).toBeCloseTo(20);
+    expect(r.ticks[0].edges[edgeKey('w', 'c')]).toBeCloseTo(80);
+    expect(r.ticks[0].edges[edgeKey('w', 'db')]).toBeCloseTo(20);
     expect(r.successRate).toBeCloseTo(1);
   });
 
-  it('DBがないと、残り20%は行き止まりで失敗', () => {
+  it('データベースにつながっていないと、キャッシュになかった2割は見つからずに失敗', () => {
     const b = { nodes: [user, n('w', 'webserver'), n('c', 'cache', 0, 2)], edges: [e('user', 'w'), e('w', 'c')] };
-    const r = simulate(b, stage({ goals: { successRate: 0.9, needsData: true } }));
+    const r = simulate(b, need);
+    expect(r.ticks[0].nodes.w.deadEnd).toBeCloseTo(20);
     expect(r.successRate).toBeCloseTo(0.8);
+  });
+
+  it('キャッシュがなければ、全部データベースに取りにいく', () => {
+    const b = { nodes: [user, n('w', 'webserver'), n('db', 'database', 0, 2)], edges: [e('user', 'w'), e('w', 'db')] };
+    const r = simulate(b, need);
+    expect(r.ticks[0].nodes.db.incoming).toBeCloseTo(100);
+  });
+
+  it('データベースが2台なら、なかった2割を均等に分ける', () => {
+    const b = {
+      nodes: [user, n('w', 'webserver'), n('c', 'cache', 0, 2), n('db1', 'database', 1, 2), n('db2', 'database', 2, 2)],
+      edges: [e('user', 'w'), e('w', 'c'), e('w', 'db1'), e('w', 'db2')],
+    };
+    const r = simulate(b, need);
+    expect(r.ticks[0].nodes.db1.incoming).toBeCloseTo(10);
+    expect(r.ticks[0].nodes.db2.incoming).toBeCloseTo(10);
+  });
+
+  it('キャッシュは終点なので、データベースにはつなげない', () => {
+    const b = { nodes: [user, n('c', 'cache', 0, 2), n('db', 'database', 1, 2)], edges: [] };
+    const check = canConnect(b, 'c', 'db');
+    expect(check.ok).toBe(false);
   });
 });
 

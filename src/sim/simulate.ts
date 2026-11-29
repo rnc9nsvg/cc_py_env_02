@@ -6,8 +6,10 @@
 // - ロードバランサーは、止まっていないつなぎ先にだけ均等に振り分ける
 //   （ロードバランサー以外は、止まっている先にもそのまま流してしまう）
 // - Webサーバーの先に何もなければ、そこで成功（データが必要なステージでは失敗）
-// - キャッシュは届いた分の 80% をそこで返し、残り 20% だけ先に流す
-// - データベースに届いたら成功
+// - Webサーバーがキャッシュにつながっていたら、80% をキャッシュに取りにいき、残り 20% をデータベースに取りにいく
+//   （キャッシュアサイド：Webサーバーがまずキャッシュに聞き、なかった分だけ自分でデータベースへ取りにいく）
+//   データベースにつながっていなければ、その 20% はデータが見つからず失敗
+// - キャッシュとデータベースは終点。届いて処理できたら成功
 // - キューはためておいて、後ろの部品がさばける量だけ毎コマ流す。上限を超えたら失敗
 // - 最後のコマが終わってもキューに残っている分は失敗
 import { CACHE_HIT_RATE, PARTS } from './parts';
@@ -145,25 +147,23 @@ export function simulate(board: Board, stage: Stage): SimResult {
           stat.processed = Math.min(incoming, cap);
           stat.dropped = incoming - stat.processed;
           stat.load = incoming / cap;
+          const caches = kids.filter((k) => byId.get(k)!.type === 'cache');
+          const others = kids.filter((k) => byId.get(k)!.type !== 'cache');
           if (kids.length === 0) {
             if (needsData) stat.deadEnd = stat.processed;
             else tickSucceeded += stat.processed;
+          } else if (caches.length === 0) {
+            send(n.id, stat.processed, others);
           } else {
-            send(n.id, stat.processed, kids);
+            const hits = stat.processed * CACHE_HIT_RATE;
+            const misses = stat.processed - hits;
+            send(n.id, hits, caches);
+            if (others.length === 0) stat.deadEnd = misses;
+            else send(n.id, misses, others);
           }
           break;
         }
-        case 'cache': {
-          stat.processed = Math.min(incoming, cap);
-          stat.dropped = incoming - stat.processed;
-          stat.load = incoming / cap;
-          const hits = stat.processed * CACHE_HIT_RATE;
-          const misses = stat.processed - hits;
-          tickSucceeded += hits;
-          if (kids.length === 0) stat.deadEnd = misses;
-          else send(n.id, misses, kids);
-          break;
-        }
+        case 'cache':
         case 'database': {
           stat.processed = Math.min(incoming, cap);
           stat.dropped = incoming - stat.processed;

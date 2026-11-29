@@ -70,8 +70,8 @@
       {
         "id": "db",
         "type": "database",
-        "x": 1,
-        "y": 5
+        "x": 2,
+        "y": 4
       }
     ],
     "edges": [
@@ -116,7 +116,19 @@
         "to": "cache"
       },
       {
-        "from": "cache",
+        "from": "web1",
+        "to": "db"
+      },
+      {
+        "from": "web2",
+        "to": "db"
+      },
+      {
+        "from": "web3",
+        "to": "db"
+      },
+      {
+        "from": "web4",
         "to": "db"
       }
     ]

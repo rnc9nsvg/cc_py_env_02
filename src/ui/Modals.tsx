@@ -54,7 +54,7 @@ export function PartList({ parts, card, onClose }: { parts: PartType[]; card: Un
                     </>
                   )}
                   <div><dt>動き方</dt><dd>{spec.behavior}</dd></div>
-                  <div><dt>つなげる先</dt><dd>{targets.length > 0 ? targets.join('、') : t === 'database' ? 'なし（終点）' : 'このステージではなし'}</dd></div>
+                  <div><dt>つなげる先</dt><dd>{targets.length > 0 ? targets.join('、') : ALLOWED_TARGETS[t].length === 0 ? 'なし（終点）' : 'このステージではなし'}</dd></div>
                 </dl>
                 {spec.aws && spec.gcp && <p className="cloud-names">AWS：{spec.aws} ／ GCP：{spec.gcp}</p>}
               </li>
