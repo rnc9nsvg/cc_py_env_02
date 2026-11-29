@@ -5,7 +5,7 @@ import { judge, yen, type Judgement } from '../sim/judge';
 import type { Board, PlaceablePartType, Stage } from '../sim/types';
 import { BoardView, type Selection } from './BoardView';
 import { peakStats, usePlayback } from './usePlayback';
-import { PartCard, QuizSheet } from './Modals';
+import { PartCard, PartList, QuizSheet } from './Modals';
 
 interface Props {
   stage: Stage;
@@ -31,6 +31,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   const [speed, setSpeed] = useState<1 | 2>(1);
   const [cardOpen, setCardOpen] = useState(showCardOnStart && stage.unlockCard !== null);
   const [storyOpen, setStoryOpen] = useState(true);
+  const [listOpen, setListOpen] = useState(false);
 
   const counts = countParts(board);
   const cost = monthlyCost(board);
@@ -220,7 +221,8 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
               >
                 <span className="part-icon">{PARTS[t].icon}</span>
                 <span className="part-name">{PARTS[t].name}</span>
-                <span className="part-meta">のこり{remaining(t)}・{PARTS[t].monthlyCost / 10000}万円</span>
+                <span className="part-spec">{PARTS[t].short}</span>
+                <span className="part-meta">{PARTS[t].monthlyCost / 10000}万円・のこり{remaining(t)}</span>
               </button>
             ))}
           </div>
@@ -230,7 +232,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
             ) : (
               <button className="ghost" onClick={onReset}>やり直す</button>
             )}
-            {stage.unlockCard && <button className="ghost" onClick={() => setCardOpen(true)}>部品の解説</button>}
+            <button className="ghost" onClick={() => setListOpen(true)}>部品の一覧</button>
             <button className="primary" onClick={onRun}>▶ 実行</button>
           </div>
         </>
@@ -271,6 +273,8 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
           <QuizSheet quiz={stage.quiz} isLast={isLast} onNext={onNext} onBack={onBack} />
         </div>
       )}
+
+      {listOpen && <PartList parts={['user', ...palette]} card={stage.unlockCard} onClose={() => setListOpen(false)} />}
 
       {cardOpen && stage.unlockCard && (
         <PartCard

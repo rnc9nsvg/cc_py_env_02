@@ -7,6 +7,10 @@ export interface PartSpec {
   label: string[];
   icon: string;
   role: string;
+  /** パレットに出す性能のひとこと */
+  short: string;
+  /** 部品の一覧に出す、シミュでの動き方（計算は simulate.ts と合わせる） */
+  behavior: string;
   /** 1コマ（1秒）に処理できる量。キューは ためられる上限 */
   capacity: number;
   monthlyCost: number;
@@ -25,6 +29,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['ユーザー'],
     icon: '👤',
     role: 'リクエストを出す',
+    short: '—',
+    behavior: 'ステージで決まった量のリクエストを、毎秒出す。',
     capacity: Infinity,
     monthlyCost: 0,
     aws: null,
@@ -36,6 +42,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['Web', 'サーバー'],
     icon: '🖥️',
     role: 'リクエストを処理する',
+    short: '100件/秒',
+    behavior: '1秒に100件まで処理する。つないだ先が複数あれば均等に流す。先に何もつながっていなければ、ここで返事をして成功（「データまで届けて成功」の条件があるステージでは失敗）。',
     capacity: 100,
     monthlyCost: 10000,
     aws: 'EC2',
@@ -47,6 +55,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['データ', 'ベース'],
     icon: '🗄️',
     role: 'データを保存する',
+    short: '150件/秒',
+    behavior: '1秒に150件まで受け止める。ここまで届けば成功。データベースの先には何もつなげない（終点）。',
     capacity: 150,
     monthlyCost: 30000,
     aws: 'RDS',
@@ -58,6 +68,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['ロード', 'バランサー'],
     icon: '⚖️',
     role: '複数サーバーに振り分ける',
+    short: '1000件/秒',
+    behavior: '1秒に1000件まで受けて、つないだ先に均等に配る。止まったサーバーには配らない。',
     capacity: 1000,
     monthlyCost: 10000,
     aws: 'ALB',
@@ -69,6 +81,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['キャッシュ'],
     icon: '⚡',
     role: 'よく使うデータを手前で返す',
+    short: '8割を返す',
+    behavior: '届いたリクエストの8割はここで返して成功。残りの2割だけ、つないだ先（データベース）へ流す。',
     capacity: 1000,
     monthlyCost: 10000,
     aws: 'ElastiCache',
@@ -80,6 +94,8 @@ export const PARTS: Record<PartType, PartSpec> = {
     label: ['キュー'],
     icon: '📥',
     role: '急増したリクエストをためて、あとで順番に流す',
+    short: '1000件ためる',
+    behavior: 'さばききれない分を1000件までためておいて、後ろの部品がさばける量ずつ流す。ためきれない分と、最後まで残った分は失敗。',
     capacity: 1000,
     monthlyCost: 5000,
     aws: 'SQS',

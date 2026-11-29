@@ -156,9 +156,11 @@ button.wide { width: 100%; margin-top: 12px; }
 .part-btn.active { border-color: var(--accent); outline: 2px solid var(--accent); background: var(--surface-2); }
 .part-icon { font-size: 20px; }
 .part-name { font-size: 12px; font-weight: 700; }
-.part-meta { font-size: 10.5px; color: var(--muted); }
+.part-spec { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.part-meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
 
 .actions { display: flex; gap: 8px; margin-top: 8px; }
+.actions button { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 .actions .primary { flex: 1; }
 
 .result, .quiz { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 8px; box-shadow: var(--shadow); }
@@ -191,3 +193,15 @@ button.wide { width: 100%; margin-top: 12px; }
 .card-spec dt { color: var(--muted); width: 7em; flex: none; }
 .card-spec dd { margin: 0; }
 .cloud-names { margin-top: 10px !important; font-size: 11px !important; color: var(--muted); }
+
+/* 部品の一覧 */
+.part-list h2 { margin: 0 0 4px; }
+.part-list-lead { color: var(--muted); font-size: 12px !important; }
+.part-list ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.part-entry { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.part-entry h3 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.part-entry .card-icon { font-size: 22px; }
+.part-role { font-weight: 700; }
+.part-entry .card-spec dt { width: 6.5em; }
+.part-entry .cloud-names { margin: 6px 0 0 !important; }
+.new-badge { font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
