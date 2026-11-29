@@ -1,5 +1,5 @@
 // 盤面の操作（置く・つなぐ・消す）。すべて新しい Board を返す純粋関数。
-import { ALLOWED_TARGETS, FIXED_PARTS, PARTS } from './parts';
+import { ALLOWED_TARGETS, DATA_SIDE, FIXED_PARTS, PARTS, SEND_SIDE } from './parts';
 import type { Board, BoardNode, PlaceablePartType, PartType } from './types';
 
 export const GRID_COLS = 4;
@@ -61,6 +61,55 @@ function reaches(board: Board, start: string, goal: string): boolean {
   return false;
 }
 
+/** 盤面での名前（外部サービスの「配送会社」など）。なければ部品の名前 */
+export const nodeName = (n: BoardNode) => n.name ?? PARTS[n.type].name;
+
+/**
+ * 同じものが同じ届け先に2回届くつなぎ方になっていたら、その届け先の名前を返す。
+ * 一斉配信（つないだ先の全部に送る）と、Webサーバーの「データ側」「送る側」（両方に送る）で、
+ * 分かれた道が同じ届け先（データベース・キャッシュをまとめて1つ、外部サービスは1社ずつ）に着くと二重に届く。
+ */
+export function duplicateDestination(board: Board): string | null {
+  const byId = new Map(board.nodes.map((n) => [n.id, n]));
+  const kidsOf = (id: string) => board.edges.filter((e) => e.from === id).map((e) => e.to);
+  const memo = new Map<string, Set<string>>();
+  const reach = (id: string): Set<string> => {
+    const hit = memo.get(id);
+    if (hit) return hit;
+    const n = byId.get(id)!;
+    const out = new Set<string>();
+    if (n.type === 'database' || n.type === 'cache') out.add('data');
+    if (n.type === 'external') out.add(n.id);
+    for (const k of kidsOf(id)) for (const d of reach(k)) out.add(d);
+    memo.set(id, out);
+    return out;
+  };
+  const union = (ids: string[]) => {
+    const out = new Set<string>();
+    for (const id of ids) for (const d of reach(id)) out.add(d);
+    return out;
+  };
+  for (const n of board.nodes) {
+    const kids = kidsOf(n.id);
+    let branches: string[][] = [];
+    if (n.type === 'pubsub') branches = kids.map((k) => [k]);
+    if (n.type === 'webserver') {
+      branches = [
+        kids.filter((k) => DATA_SIDE.includes(byId.get(k)!.type)),
+        kids.filter((k) => SEND_SIDE.includes(byId.get(k)!.type)),
+      ];
+    }
+    const seen = new Set<string>();
+    for (const branch of branches) {
+      for (const d of union(branch)) {
+        if (seen.has(d)) return d === 'data' ? 'データベース・キャッシュ' : nodeName(byId.get(d)!);
+        seen.add(d);
+      }
+    }
+  }
+  return null;
+}
+
 export type ConnectCheck = { ok: true } | { ok: false; reason: string };
 
 export function canConnect(board: Board, from: string, to: string): ConnectCheck {
@@ -82,6 +131,8 @@ export function canConnect(board: Board, from: string, to: string): ConnectCheck
     };
   }
   if (reaches(board, to, from)) return { ok: false, reason: '輪っかになるつなぎ方はできない' };
+  const dup = duplicateDestination({ ...board, edges: [...board.edges, { from, to }] });
+  if (dup) return { ok: false, reason: `同じものが${dup}に2回届いてしまうので、このつなぎ方はできない` };
   return { ok: true };
 }
 

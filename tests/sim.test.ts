@@ -313,3 +313,189 @@ describe('ステージの読み込み（第4章の項目）', () => {
     expect(() => parseStage({ ...base, events: [], prePlaced: [] }, 'x')).toThrow('外部サービス');
   });
 });
+
+describe('届け先が複数（保存と連絡を両方やる）', () => {
+  const ship = { ...n('ship', 'external', 1, 5), name: '配送会社' };
+  const pay = { ...n('pay', 'external', 2, 5), name: '決済会社' };
+  const db = n('db', 'database', 0, 4);
+  const both = (over: Partial<Stage> = {}) =>
+    stage({ traffic: { rps: 60, pattern: 'constant', ticks: 10 }, goals: { successRate: 0.95, destinations: ['data', 'ship'] }, ...over });
+
+  it('Webサーバーをデータ側と送る側の両方につなぐと、両方に全部届く', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), db, ship], edges: [e('user', 'w'), e('w', 'db'), e('w', 'ship')] };
+    const r = simulate(b, both());
+    expect(r.ticks[0].nodes.db.incoming).toBeCloseTo(60);
+    expect(r.ticks[0].nodes.ship.incoming).toBeCloseTo(60);
+    expect(r.deliveries.map((d) => [d.key, d.rate])).toEqual([['data', 1], ['ship', 1]]);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('届け先の1つにしか届かなければ、いちばん低い割合が成功率になる', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), db, ship], edges: [e('user', 'w'), e('w', 'db')] };
+    const r = simulate(b, both());
+    expect(r.deliveries.find((d) => d.key === 'data')?.rate).toBeCloseTo(1);
+    expect(r.deliveries.find((d) => d.key === 'ship')?.rate).toBe(0);
+    expect(r.successRate).toBe(0);
+  });
+
+  it('同じ側に何本もつなぐと、手分けして均等に分ける（今までどおり）', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), ship, pay], edges: [e('user', 'w'), e('w', 'ship'), e('w', 'pay')] };
+    const r = simulate(b, both({ goals: { successRate: 0.95, destinations: ['ship', 'pay'] } }));
+    expect(r.ticks[0].nodes.ship.incoming).toBeCloseTo(30);
+    expect(r.successRate).toBeCloseTo(0.5);
+  });
+
+  it('届け先に入っていない外部サービスに届いた分は失敗', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), ship, pay], edges: [e('user', 'w'), e('w', 'pay')] };
+    const r = simulate(b, both({ goals: { successRate: 0.95, destinations: ['ship'] } }));
+    expect(r.ticks[0].nodes.pay.deadEnd).toBeCloseTo(60);
+    expect(r.successRate).toBe(0);
+  });
+
+  it('結果の説明に、届け先ごとの割合を名前つきで出す', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), db, ship], edges: [e('user', 'w'), e('w', 'db')] };
+    const detail = judge(b, both()).checks.find((c) => c.key === 'successRate')!.detail;
+    expect(detail).toContain('データ 100%');
+    expect(detail).toContain('配送会社 0%');
+  });
+});
+
+describe('一斉配信（Pub/Sub）', () => {
+  const exts = [
+    { ...n('a', 'external', 0, 5), name: 'A社' },
+    { ...n('b', 'external', 1, 5), name: 'B社' },
+    { ...n('c', 'external', 2, 5), name: 'C社' },
+  ];
+  const fanout: Board = {
+    nodes: [user, n('w', 'webserver'), n('p', 'pubsub', 1, 3), ...exts],
+    edges: [e('user', 'w'), e('w', 'p'), e('p', 'a'), e('p', 'b'), e('p', 'c')],
+  };
+  const three = (over: Partial<Stage> = {}) =>
+    stage({ traffic: { rps: 60, pattern: 'constant', ticks: 30 }, goals: { successRate: 0.95, destinations: ['a', 'b', 'c'] }, ...over });
+
+  it('つないだ先の全部に、同じ量を1つずつ送る', () => {
+    const r = simulate(fanout, three());
+    for (const id of ['a', 'b', 'c']) {
+      expect(r.ticks[0].nodes[id].incoming).toBeCloseTo(60);
+      expect(r.ticks[0].edges[edgeKey('p', id)]).toBeCloseTo(60);
+    }
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('ためる場所はないので、止まっている相手に送った分は失敗', () => {
+    const r = simulate(fanout, three({ events: [{ tick: 10, type: 'fail', target: 'external', targetId: 'b', count: 1, duration: 5 }] }));
+    expect(r.ticks[10].nodes.a.down).toBe(false);
+    expect(r.ticks[10].nodes.b.down).toBe(true);
+    expect(r.deliveries.find((d) => d.key === 'a')?.rate).toBeCloseTo(1);
+    expect(r.deliveries.find((d) => d.key === 'b')?.rate).toBeCloseTo(25 / 30);
+    expect(r.successRate).toBeCloseTo(25 / 30);
+  });
+
+  it('止まる相手の手前にキューをはさむと、戻ったあとに届く', () => {
+    const b: Board = {
+      nodes: [...fanout.nodes, n('q', 'queue', 1, 4)],
+      edges: [e('user', 'w'), e('w', 'p'), e('p', 'a'), e('p', 'q'), e('q', 'b'), e('p', 'c')],
+    };
+    const r = simulate(b, three({ events: [{ tick: 10, type: 'fail', target: 'external', targetId: 'b', count: 1, duration: 5 }] }));
+    expect(r.ticks[14].nodes.q.buffer).toBeCloseTo(300);
+    expect(r.leftInQueue).toBeCloseTo(0);
+    expect(r.successRate).toBeCloseTo(1);
+  });
+
+  it('Webサーバーからつなげて、Webサーバー・キュー・外部サービスにつなげる', () => {
+    const b: Board = { nodes: [user, n('w', 'webserver'), n('p', 'pubsub', 1, 3), n('q', 'queue', 2, 3), n('w2', 'webserver', 3, 3), exts[0], n('db', 'database', 3, 4)], edges: [] };
+    expect(canConnect(b, 'w', 'p').ok).toBe(true);
+    expect(canConnect(b, 'p', 'q').ok).toBe(true);
+    expect(canConnect(b, 'p', 'w2').ok).toBe(true);
+    expect(canConnect(b, 'p', 'a').ok).toBe(true);
+    expect(canConnect(b, 'user', 'p').ok).toBe(false);
+    expect(canConnect(b, 'p', 'db').ok).toBe(false);
+  });
+});
+
+describe('同じものが同じ届け先に2回届くつなぎ方はできない', () => {
+  it('一斉配信から、直接とキュー経由の両方で同じ相手につなぐ', () => {
+    let b: Board = {
+      nodes: [user, n('w', 'webserver'), n('p', 'pubsub', 1, 3), n('q', 'queue', 1, 4), { ...n('x', 'external', 1, 5), name: '決済会社' }],
+      edges: [e('user', 'w'), e('w', 'p'), e('p', 'x'), e('q', 'x')],
+    };
+    const check = canConnect(b, 'p', 'q');
+    expect(check.ok).toBe(false);
+    if (!check.ok) expect(check.reason).toContain('決済会社に2回届いて');
+    b = addEdge(b, 'p', 'q');
+    expect(b.edges).toHaveLength(4);
+  });
+
+  it('Webサーバーのデータ側と、送る側の先の両方からデータベースに届く', () => {
+    const b: Board = {
+      nodes: [user, n('w', 'webserver'), n('q', 'queue', 1, 2), n('w2', 'webserver', 1, 3), n('db', 'database', 0, 4)],
+      edges: [e('user', 'w'), e('w', 'db'), e('w', 'q'), e('q', 'w2')],
+    };
+    const check = canConnect(b, 'w2', 'db');
+    expect(check.ok).toBe(false);
+    if (!check.ok) expect(check.reason).toContain('データベース・キャッシュ');
+  });
+
+  it('ロードバランサーで手分けした先が同じデータベースにつながるのは、二重にならないのでOK', () => {
+    const b: Board = {
+      nodes: [user, n('lb', 'loadbalancer'), n('w1', 'webserver', 0, 2), n('w2', 'webserver', 1, 2), n('db', 'database', 0, 4)],
+      edges: [e('user', 'lb'), e('lb', 'w1'), e('lb', 'w2'), e('w1', 'db')],
+    };
+    expect(canConnect(b, 'w2', 'db').ok).toBe(true);
+  });
+});
+
+describe('キューは、相手がこのコマにまだ受け取れる分だけ送る', () => {
+  it('ほかから相手に届いている分を引いてから送る', () => {
+    const b: Board = {
+      nodes: [user, n('w', 'webserver'), n('q', 'queue', 1, 3), n('x', 'external', 1, 5)],
+      edges: [e('user', 'w'), e('w', 'q'), e('w', 'x'), e('q', 'x')],
+    };
+    // Webサーバーから直接 30、キューに 30。外部サービスは 100 まで → キューが流せるのは残りの 70 まで
+    const s = stage({
+      traffic: { rps: 60, pattern: 'constant', ticks: 30 },
+      goals: { successRate: 0.95, needsExternal: true },
+      events: [{ tick: 10, type: 'slow', target: 'external', count: 1, duration: 5, capacity: 40 }],
+    });
+    const r = simulate(b, s);
+    // 遅くなっている間：直接の 30 が先に届いて、キューは残りの 10 だけ送る
+    expect(r.ticks[10].nodes.q.processed).toBeCloseTo(10);
+    expect(r.ticks[10].nodes.x.dropped).toBeCloseTo(0);
+    expect(r.ticks[10].nodes.q.buffer).toBeCloseTo(20);
+  });
+});
+
+describe('ステージの読み込み（届け先・名指し・名前）', () => {
+  const base = {
+    id: 'x', chapter: 4, title: 't', story: 't',
+    traffic: { rps: 10, pattern: 'constant', ticks: 10 },
+    events: [],
+    availableParts: { webserver: 1, pubsub: 1 },
+    prePlaced: { nodes: [{ id: 'user', type: 'user', x: 1, y: 0 }, { id: 'ship', type: 'external', x: 1, y: 5, name: '配送会社' }], edges: [] },
+    goals: { successRate: 0.9, destinations: ['data', 'ship'] },
+    unlockCard: null,
+    quiz: { question: 'q', choices: ['a', 'b', 'c'], answer: 0, explanation: 'e' },
+  };
+
+  it('外部サービスの名前と届け先を読み込める', () => {
+    const s = parseStage(base, 'x');
+    expect(s.prePlaced.nodes.find((x) => x.id === 'ship')?.name).toBe('配送会社');
+    expect(s.goals.destinations).toEqual(['data', 'ship']);
+  });
+
+  it('届け先に、置いていない外部サービスの id を書いたらエラー', () => {
+    expect(() => parseStage({ ...base, goals: { successRate: 0.9, destinations: ['pay'] } }, 'x')).toThrow('destinations');
+  });
+
+  it('destinations と needsExternal を一緒に書いたらエラー', () => {
+    expect(() => parseStage({ ...base, goals: { successRate: 0.9, destinations: ['ship'], needsExternal: true } }, 'x')).toThrow('一緒に書かない');
+  });
+
+  it('障害イベントの targetId は、置いてある部品の id にする', () => {
+    expect(() => parseStage({ ...base, events: [{ tick: 1, type: 'fail', target: 'external', targetId: 'pay', count: 1 }] }, 'x')).toThrow('targetId');
+  });
+
+  it('一斉配信が使えるのに届け先を決めていなければエラー（成功を2回数えないように）', () => {
+    expect(() => parseStage({ ...base, goals: { successRate: 0.9 } }, 'x')).toThrow('届け先');
+  });
+});

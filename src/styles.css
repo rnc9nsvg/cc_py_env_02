@@ -139,6 +139,7 @@ button.wide { width: 100%; margin-top: 12px; }
 .node-bg { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
 .node-icon { font-size: 20px; pointer-events: none; }
 .node-label { font-size: 10.5px; fill: var(--text); font-weight: 600; pointer-events: none; }
+.node-label-long { font-size: 9px; }
 .node-sel .node-bg { stroke: var(--accent); stroke-width: 4; }
 .lvl-ok .node-bg { fill: var(--ok-bg); stroke: var(--ok); }
 .lvl-warn .node-bg { fill: var(--warn-bg); stroke: var(--warn); stroke-width: 2.5; }

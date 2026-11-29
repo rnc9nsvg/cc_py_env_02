@@ -1,6 +1,6 @@
 // クリア判定。どの条件を満たしていて、どれが足りないかを返す。
 import { PARTS, PLACEABLE_PARTS } from './parts';
-import { countParts } from './board';
+import { countParts, nodeName } from './board';
 import { simulate } from './simulate';
 import type { Board, SimResult, Stage } from './types';
 
@@ -19,6 +19,15 @@ export interface Judgement {
 
 const pct = (v: number) => `${Math.floor(v * 1000) / 10}%`;
 export const yen = (v: number) => `${v.toLocaleString('ja-JP')}円`;
+
+/** 届け先の名前。"data" はデータ、外部サービスは盤面での名前 */
+export function destinationLabel(key: string, board: Board): string {
+  if (key === 'data') return 'データ';
+  if (key === 'external') return '外部サービス';
+  if (key === 'any') return 'どこでも';
+  const n = board.nodes.find((x) => x.id === key);
+  return n ? nodeName(n) : key;
+}
 
 export function partLimitProblems(board: Board, stage: Stage): string[] {
   const counts = countParts(board);
@@ -41,7 +50,10 @@ export function judge(board: Board, stage: Stage): Judgement {
     label: `成功率 ${pct(goals.successRate)} 以上`,
     // 小数の誤差で 0.95 ちょうどが落ちないように少しだけ余裕を持たせる
     ok: sim.successRate + 1e-9 >= goals.successRate,
-    detail: `今回は ${pct(sim.successRate)}`,
+    detail:
+      sim.deliveries.length > 1
+        ? `今回は ${pct(sim.successRate)}（${sim.deliveries.map((d) => `${destinationLabel(d.key, board)} ${pct(d.rate)}`).join('・')}。いちばん低いものが成功率）`
+        : `今回は ${pct(sim.successRate)}`,
   });
 
   if (goals.successRateAfterFailure !== undefined) {

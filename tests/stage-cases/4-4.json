@@ -1,0 +1,10 @@
+{
+  "solutions": [
+    {"note": "Webサーバーからデータベースと配送会社の両方につなぐ", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}, {"id": "ship", "type": "external", "x": 2, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "db"}, {"from": "w1", "to": "ship"}]}
+  ],
+  "bad": [
+    {"note": "データベースにだけつないだ（配送会社に届かない）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}, {"id": "ship", "type": "external", "x": 2, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "db"}]},
+    {"note": "配送会社にだけつないだ（保存されない）", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "db", "type": "database", "x": 0, "y": 4}, {"id": "ship", "type": "external", "x": 2, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}, {"from": "w1", "to": "ship"}]},
+    {"note": "Webサーバーで止めた", "nodes": [{"id": "user", "type": "user", "x": 1, "y": 0}, {"id": "w1", "type": "webserver", "x": 1, "y": 2}, {"id": "ship", "type": "external", "x": 2, "y": 5, "name": "配送会社"}], "edges": [{"from": "user", "to": "w1"}]}
+  ]
+}

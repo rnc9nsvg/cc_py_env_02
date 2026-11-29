@@ -11,12 +11,12 @@
   },
   "events": [
     {
-      "tick": 8,
+      "tick": 5,
       "type": "slow",
       "target": "external",
       "count": 1,
       "duration": 10,
-      "capacity": 40
+      "capacity": 20
     }
   ],
   "availableParts": {

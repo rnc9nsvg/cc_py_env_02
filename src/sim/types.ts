@@ -1,6 +1,6 @@
 // シミュレーションで使う型。UI には依存しない。
 
-export type PartType = 'user' | 'webserver' | 'database' | 'loadbalancer' | 'cache' | 'queue' | 'external';
+export type PartType = 'user' | 'webserver' | 'database' | 'loadbalancer' | 'cache' | 'queue' | 'pubsub' | 'external';
 
 /** 最初から盤面に置いてあり、プレイヤーは置いたり消したりできない部品 */
 export type FixedPartType = 'user' | 'external';
@@ -13,6 +13,8 @@ export interface BoardNode {
   type: PartType;
   x: number; // 列（0 始まり）
   y: number; // 行（0 始まり）
+  /** 盤面に出す名前（外部サービスの「配送会社」など）。書かなければ部品の名前 */
+  name?: string;
 }
 
 export interface BoardEdge {
@@ -38,6 +40,8 @@ export interface StageEvent {
   /** fail：止まる ／ slow：遅くなる（処理できる量が減る） */
   type: 'fail' | 'slow';
   target: Exclude<PartType, 'user'>;
+  /** 部品を1つ名指しするとき（「決済会社だけ止まる」など）。書かなければ target の種類から上の段・左の列の順に選ぶ */
+  targetId?: string;
   count: number;
   /** 何コマで元に戻るか。書かなければ最後まで戻らない */
   duration?: number;
@@ -56,6 +60,11 @@ export interface Goals {
   needsData?: boolean;
   /** true なら、外部サービスまで届いて初めて成功 */
   needsExternal?: boolean;
+  /**
+   * 届け先を複数にするとき。"data"（データベースかキャッシュ）か、外部サービスの id を並べる。
+   * 届け先ごとに届いた割合を出して、いちばん低い値を成功率にする。needsData / needsExternal とは一緒に書かない
+   */
+  destinations?: string[];
 }
 
 export interface UnlockCard {
@@ -111,6 +120,14 @@ export interface TickResult {
   edges: Record<string, number>;
 }
 
+/** 届け先ごとの結果。key は "data"・"external"（どの外部サービスでもいい）・外部サービスの id・"any"（どこでもいい） */
+export interface Delivery {
+  key: string;
+  delivered: number;
+  /** 全リクエストのうち、ここに届いた割合（0〜1） */
+  rate: number;
+}
+
 export interface SimResult {
   ticks: TickResult[];
   total: number;
@@ -119,6 +136,8 @@ export interface SimResult {
   successRate: number;
   /** 最初の障害イベント以降の成功率。イベントがなければ null */
   successRateAfterFailure: number | null;
+  /** 届け先ごとの結果。成功率は、この中でいちばん低い rate */
+  deliveries: Delivery[];
   /** 最後までキューに残って処理されなかった量 */
   leftInQueue: number;
   monthlyCost: number;
