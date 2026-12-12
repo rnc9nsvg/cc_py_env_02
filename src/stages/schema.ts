@@ -1,7 +1,7 @@
 // ステージ JSON を読み込んで、形が正しいか確かめる。
 // 間違っていたら、どのファイルのどこがおかしいかをエラーで知らせる。
-import { PARTS, PLACEABLE_PARTS, RETRY_MODES } from '../sim/parts';
-import { GRID_COLS, GRID_ROWS, canConnect, canRetry, withUser } from '../sim/board';
+import { FIXED_PARTS, PARTS, PLACEABLE_PARTS, RETRY_MODES } from '../sim/parts';
+import { GRID_COLS, GRID_ROWS, canConnect, canRetry, countParts, withUser } from '../sim/board';
 import type { Board, PartType, Stage } from '../sim/types';
 
 /** 障害イベントの対象・解説カードにできる部品（ユーザー以外） */
@@ -55,6 +55,42 @@ export function parseBoard(raw: unknown, where: string): Board {
       if (!canRetry(board, from, to)) fail(where, `edges[${i}] ${from}→${to}: リトライを設定できるのは、Webサーバー・一斉配信 → 外部サービスの線だけ`);
     }
   }
+  return board;
+}
+
+/**
+ * 保存してあった組みかけの盤面を、今のステージで使えるか確かめて返す。使えなければ null。
+ * ステージの JSON をあとで直すと、保存した盤面と合わなくなることがあるので、次を確かめる。
+ * - 盤面の形が正しい（parseBoard と同じチェック）
+ * - 最初から置いてある消せない部品（ユーザー・外部サービス）が、ステージと同じ場所・同じ設定
+ * - 置いた部品の数が、そのステージで置ける数を超えていない
+ * - 線のやり直し方が、そのステージで使えるものだけ
+ */
+export function restoreBoard(raw: unknown, stage: Stage): Board | null {
+  if (raw === null || raw === undefined) return null;
+  let board: Board;
+  try {
+    board = parseBoard(raw, `${stage.id} の保存した盤面`);
+  } catch {
+    return null;
+  }
+  const fixedKey = (b: Board) =>
+    JSON.stringify(
+      b.nodes
+        .filter((n) => FIXED_PARTS.includes(n.type))
+        .map((n) => [n.id, n.type, n.x, n.y, n.name ?? null, n.limit ?? null])
+        .sort((a, c) => String(a[0]).localeCompare(String(c[0]))),
+    );
+  if (fixedKey(board) !== fixedKey(stage.prePlaced)) return null;
+  const counts = countParts(board);
+  const preCounts = countParts(stage.prePlaced);
+  for (const t of PLACEABLE_PARTS) {
+    // 最初から置いてある部品が置ける数より多いステージもあるので、多いほうを上限にする
+    const max = Math.max(stage.availableParts[t] ?? 0, preCounts[t] ?? 0);
+    if ((counts[t] ?? 0) > max) return null;
+  }
+  const retryModes = stage.retryModes ?? [];
+  if (board.edges.some((e) => e.retry !== undefined && !retryModes.includes(e.retry))) return null;
   return board;
 }
 
