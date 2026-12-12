@@ -44,7 +44,7 @@ export function StageSelect({ stages, cleared, onPick }: Props) {
           </ul>
         </section>
       ))}
-      <footer className="foot">金額や性能はすべて架空の数字だよ。進み具合はこのブラウザに保存される。</footer>
+      <footer className="foot">金額や性能はすべて架空の数字だよ。進み具合と組みかけの構成は、このブラウザに保存される。</footer>
     </div>
   );
 }

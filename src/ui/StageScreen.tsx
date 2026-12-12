@@ -9,6 +9,10 @@ import { PartCard, PartList, QuizSheet } from './Modals';
 
 interface Props {
   stage: Stage;
+  /** 保存してあった組みかけの盤面。なければ null（最初の状態から始める） */
+  savedBoard: Board | null;
+  /** 盤面が変わったとき（保存に使う） */
+  onBoardChange: (board: Board) => void;
   isLast: boolean;
   showCardOnStart: boolean;
   onCardSeen: () => void;
@@ -37,11 +41,11 @@ function eventText(ev: StageEvent, board: Board): string {
   return `${ev.tick}コマ目に${who}が止まる${ev.duration !== undefined ? `（${ev.duration}コマで戻る）` : ''}`;
 }
 
-export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onCleared, onNext, onBack }: Props) {
-  const [board, setBoard] = useState<Board>(stage.prePlaced);
+export function StageScreen({ stage, savedBoard, onBoardChange, isLast, showCardOnStart, onCardSeen, onCleared, onNext, onBack }: Props) {
+  const [board, setBoard] = useState<Board>(savedBoard ?? stage.prePlaced);
   const [placing, setPlacing] = useState<PlaceablePartType | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(savedBoard ? '前回の続きだよ。最初からにするなら「やり直す」' : null);
   const [phase, setPhase] = useState<Phase>('edit');
   const [result, setResult] = useState<Judgement | null>(null);
   const [speed, setSpeed] = useState<1 | 2>(1);
@@ -85,6 +89,7 @@ export function StageScreen({ stage, isLast, showCardOnStart, onCardSeen, onClea
   const edit = (next: Board) => {
     backToEdit();
     setBoard(next);
+    onBoardChange(next);
   };
 
   const onCell = (x: number, y: number) => {
